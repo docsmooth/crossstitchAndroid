@@ -114,10 +114,10 @@ object PatternParser {
     }
 
     private fun decodeRow(row: String, rowIndex: Int, width: Int, paletteSize: Int): IntArray {
-        val runs = IntArray(width * 2)
+        val tokens = row.split(' ')
+        val runs = IntArray(minOf(width, tokens.size) * 2)
         var count = 0
         var cells = 0
-        val tokens = row.split(' ')
         for (token in tokens) {
             val parts = token.split('x')
             if (parts.size != 2 || parts.any { it.isEmpty() || it.any { c -> c !in '0'..'9' } }) {
