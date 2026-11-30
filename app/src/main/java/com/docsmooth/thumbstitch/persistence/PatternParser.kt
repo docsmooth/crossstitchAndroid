@@ -73,7 +73,7 @@ object PatternParser {
 
     private fun readPalette(json: JsonReader): List<PatternColor> {
         val colors = mutableListOf<PatternColor>()
-        val ids = mutableSetOf<String>()
+        val ids = mutableSetOf<Int>()
         json.beginArray()
         while (json.hasNext()) {
             if (colors.size == MAX_PALETTE) invalid("Palette exceeds $MAX_PALETTE colors")
@@ -92,11 +92,20 @@ object PatternParser {
             val colorName = name ?: invalid("Missing palette name")
             val hex = argb ?: invalid("Missing palette argb")
             if (!Regex("#[0-9A-Fa-f]{8}").matches(hex)) invalid("Invalid ARGB for $colorId")
-            if (!ids.add(colorId)) invalid("Duplicate palette id: $colorId")
+            if (!Regex("[1-9][0-9]*").matches(colorId)) {
+                invalid("Palette id must be a positive integer: $colorId")
+            }
+            val paletteIndex = colorId.toIntOrNull()
+                ?: invalid("Palette id is too large: $colorId")
+            if (paletteIndex > MAX_PALETTE) invalid("Palette id exceeds $MAX_PALETTE: $colorId")
+            if (!ids.add(paletteIndex)) invalid("Duplicate palette id: $colorId")
             colors.add(PatternColor(colorId, colorName, hex.substring(1).toLong(16)))
         }
         json.endArray()
-        return colors.toList()
+        if (ids != (1..colors.size).toSet()) {
+            invalid("Palette ids must be contiguous integers from 1 to ${colors.size}")
+        }
+        return colors.sortedBy { it.id.toInt() }
     }
 
     private fun readRows(json: JsonReader): List<String> {

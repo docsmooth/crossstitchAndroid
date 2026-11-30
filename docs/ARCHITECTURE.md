@@ -347,7 +347,7 @@ heart lives at `app/src/main/assets/patterns/heart.json`. Example:
   "width": 4,
   "height": 2,
   "palette": [
-    { "id": "red", "argb": "#FFE53935", "name": "Red" }
+    { "id": "1", "argb": "#FFE53935", "name": "red" }
   ],
   "rows": [
     "0x4",
@@ -364,15 +364,17 @@ The format contract:
 - `id` is the stable pattern identity, and positive integer `revision` identifies
   its content revision. Increment the revision for changes affecting progress;
   saves must identify both. `schemaVersion` versions the file format separately.
-- `id`, `name`, and each palette `id` and `name` are nonblank strings of at most
-  256 characters. Palette IDs are unique. `argb` is `#` followed by eight hex
-  digits in alpha-red-green-blue order.
+- Pattern `id`, `name`, and each palette `name` are nonblank strings of at most
+  256 characters. Palette IDs are positive decimal strings from `"1"` through
+  `"256"` and must be contiguous from `"1"` to the palette size. They identify
+  colors independently of their names or array order. `argb` is `#` followed by
+  eight hex digits in alpha-red-green-blue order.
 - Width and height are integers from 1 to 4096. `rows` contains exactly `height`
   strings, top to bottom. Columns go left to right. A row is space-separated
   `indexxcount` runs, such as `0x4` for four empty cells. Index 0 is empty;
-  indexes 1 through the palette size refer to entries in array order. Counts
-  are positive decimal integers and their sum must equal the width. Adjacent
-  runs may have the same index.
+  indexes 1 through the palette size refer to the palette entry with the
+  matching `id`. Counts are positive decimal integers and their sum must equal
+  the width. Adjacent runs may have the same index.
 - The palette can have 0–256 entries. A colored cell is a full cross-stitch
   target; player progress on its two diagonal legs is stored separately.
   Dimensions, indexes and counts are independent of zoom and display resolution.

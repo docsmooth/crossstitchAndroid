@@ -6,7 +6,7 @@
   "width": 20,
   "height": 20,
   "palette": [
-    { "id": "red", "name": "Red", "argb": "#FFE53935" }
+    { "id": "1", "name": "red", "argb": "#FFE53935" }
   ],
   "rows": [
     "0x20",
