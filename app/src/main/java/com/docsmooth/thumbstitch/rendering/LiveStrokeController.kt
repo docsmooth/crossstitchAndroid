@@ -1,6 +1,7 @@
 package com.docsmooth.thumbstitch.rendering
 
-import com.docsmooth.thumbstitch.domain.CellPosition`nimport com.docsmooth.thumbstitch.domain.NormalizedPoint
+import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.NormalizedPoint
 import com.docsmooth.thumbstitch.domain.StitchRecognizer
 import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
 import com.docsmooth.thumbstitch.domain.StrokeCandidate
