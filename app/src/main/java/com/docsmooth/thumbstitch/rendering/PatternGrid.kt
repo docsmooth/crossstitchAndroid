@@ -25,7 +25,12 @@ fun PatternGrid(progress: PatternProgress, modifier: Modifier = Modifier) {
         val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, 16.dp.toPx())
         val cell = layout.cellSize
         if (cell <= 0f) return@Canvas
-        val origin = Offset(layout.left, layout.top)
+        val transform = BoardTransform(layout, pattern.width, pattern.height)
+        fun screenPoint(x: Int, y: Int): Offset {
+            val point = transform.boardToScreen(BoardPoint(x.toFloat(), y.toFloat()))
+            return Offset(point.x, point.y)
+        }
+        val origin = screenPoint(0, 0)
         val boardSize = Size(pattern.width * cell, pattern.height * cell)
         drawRect(Color(0xFFF4EDE0), origin, boardSize)
 
@@ -35,7 +40,7 @@ fun PatternGrid(progress: PatternProgress, modifier: Modifier = Modifier) {
                     val color = colors.getValue(index.toString())
                     drawRect(
                         color = color.copy(alpha = color.alpha * 0.22f),
-                        topLeft = Offset(layout.left + start * cell, layout.top + row * cell),
+                        topLeft = screenPoint(start, row),
                         size = Size(length * cell, cell),
                     )
                 }
@@ -45,12 +50,10 @@ fun PatternGrid(progress: PatternProgress, modifier: Modifier = Modifier) {
         if (cell >= 2f) {
             val gridColor = Color(0xFFBBAF9E)
             for (column in 0..pattern.width) {
-                val x = layout.left + column * cell
-                drawLine(gridColor, Offset(x, layout.top), Offset(x, layout.top + boardSize.height), 0.5.dp.toPx())
+                drawLine(gridColor, screenPoint(column, 0), screenPoint(column, pattern.height), 0.5.dp.toPx())
             }
             for (row in 0..pattern.height) {
-                val y = layout.top + row * cell
-                drawLine(gridColor, Offset(layout.left, y), Offset(layout.left + boardSize.width, y), 0.5.dp.toPx())
+                drawLine(gridColor, screenPoint(0, row), screenPoint(pattern.width, row), 0.5.dp.toPx())
             }
         }
         if (cell >= 6f) {
@@ -60,7 +63,7 @@ fun PatternGrid(progress: PatternProgress, modifier: Modifier = Modifier) {
                     drawCircle(
                         color = Color(0xFF8F8070),
                         radius = radius,
-                        center = Offset(layout.left + column * cell, layout.top + row * cell),
+                        center = screenPoint(column, row),
                     )
                 }
             }
@@ -69,8 +72,8 @@ fun PatternGrid(progress: PatternProgress, modifier: Modifier = Modifier) {
         progress.forEachThread { start, end, colorId ->
             drawLine(
                 color = colors.getValue(colorId),
-                start = Offset(layout.left + start.column * cell, layout.top + start.row * cell),
-                end = Offset(layout.left + end.column * cell, layout.top + end.row * cell),
+                start = screenPoint(start.column, start.row),
+                end = screenPoint(end.column, end.row),
                 strokeWidth = (cell * 0.14f).coerceAtLeast(0.75f),
                 cap = StrokeCap.Round,
             )
