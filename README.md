@@ -2,7 +2,9 @@
 
 An offline Android cross-stitch prototype centered on drawing each diagonal leg,
 not tapping cells to paint. This repository currently contains the application
-bootstrap, not a playable game.
+static built-in heart pattern with an initially empty stitch grid, not a playable
+game. The grid can render existing semantic progress; touch input, completion
+rules, and saving progress are not yet connected.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the ThumbStitch architecture and milestone plan.
 
