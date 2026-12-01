@@ -134,8 +134,8 @@ Stitch Recognizer ---------> Viewport Controller
 Game Domain
   |-- Pattern
   |-- Grid / StitchCell
-  |-- ThreadColor
-  |-- StitchLeg
+  |-- PatternColor
+  |-- StitchConnection
   |-- GameSession
   |-- validation/rules
   |
@@ -157,51 +157,29 @@ This is important because gesture classification should have dense unit tests wi
 
 ## 6. Domain model
 
-Suggested starting model:
+`Pattern` contains the palette and run-encoded target cells; it is separate from
+`PatternProgress`, which identifies the pattern and revision and stores only
+cells with visible thread. A cell position uses zero-based row and column
+coordinates. Empty progress is represented by the absence of a cell entry.
 
-```kotlin
-data class GridPoint(val x: Float, val y: Float)
+A pattern of W x H stitch cells has (W + 1) x (H + 1) fabric intersections
+(holes). Each cell uses its four surrounding intersections. Adjacent cells
+share the holes along their border, but visible thread connections belong to
+individual cells: a right edge in one cell does not add a left edge to its
+neighbor.
 
-enum class Diagonal {
-    SLASH,      // /
-    BACKSLASH   // \
-}
+Each stitched cell has one palette color and any nonempty combination of six
+semantic connections between its corners: the two diagonals, top, bottom,
+left, and right. Thus empty, either diagonal, an X, either horizontal edge,
+both horizontal edges, either vertical edge, both vertical edges, and other
+combinations can be represented. Representation is not a judgment of whether
+a cell is correct or whether a gesture is allowed; those are separate policies.
+Do not store raw freehand geometry as authoritative stitch state.
 
-enum class StitchState {
-    EMPTY,
-    SLASH_ONLY,
-    BACKSLASH_ONLY,
-    COMPLETE
-}
-
-data class ThreadColor(
-    val id: String,
-    val argb: Long,
-    val displayName: String
-)
-
-data class PatternCell(
-    val targetColorId: String?
-)
-
-data class StitchCellProgress(
-    val row: Int,
-    val column: Int,
-    val colorId: String?,
-    val state: StitchState
-)
-
-data class Pattern(
-    val id: String,
-    val name: String,
-    val width: Int,
-    val height: Int,
-    val palette: List<ThreadColor>,
-    val cells: List<PatternCell>
-)
-```
-
-Do not store the user's raw freehand geometry as authoritative stitch state. Once accepted, a stroke becomes a semantic `SLASH` or `BACKSLASH`. This makes saves compact, rendering consistent, and progress deterministic.
+In physical cross-stitch, the needle passes through shared holes and travels
+along the back of the fabric between visible diagonal legs. This informs the
+geometry, but the prototype models only visible front-side thread, not the
+hidden thread on the back.
 
 ## 7. Coordinate systems
 
@@ -376,7 +354,7 @@ The format contract:
   matching `id`. Counts are positive decimal integers and their sum must equal
   the width. Adjacent runs may have the same index.
 - The palette can have 0–256 entries. A colored cell is a full cross-stitch
-  target; player progress on its two diagonal legs is stored separately.
+  target; player progress on visible connections is stored separately.
   Dimensions, indexes and counts are independent of zoom and display resolution.
 - The loader limits the source to 8,388,608 characters, each encoded row to
   36,864 characters, and the pattern to 1,000,000 runs. It rejects invalid
@@ -399,7 +377,7 @@ Use a screen-level ViewModel exposing immutable UI state, for example:
 ```kotlin
 data class PatternUiState(
     val pattern: Pattern,
-    val progress: GameProgress,
+    val progress: PatternProgress,
     val selectedColorId: String,
     val viewport: ViewportState,
     val activeStroke: ActiveStrokeUiState?
@@ -661,7 +639,7 @@ Only pursue these after validating the core interaction:
 11. Achievement/progression systems.
 12. Tablet-optimized workspace.
 
-If specialty stitches appear, evolve the domain from `StitchState` into a collection of semantic stitch primitives rather than continuously adding enum states.
+If specialty stitches appear, extend the semantic stitch primitives instead of encoding each possible combination as a separate state.
 
 ## 23. Architecture decisions to record as ADRs
 

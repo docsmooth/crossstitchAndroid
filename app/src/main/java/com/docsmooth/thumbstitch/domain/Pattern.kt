@@ -22,4 +22,19 @@ data class Pattern(
     val height: Int,
     val palette: List<PatternColor>,
     val rows: List<PatternRow>,
-)
+) {
+    fun targetColorAt(position: CellPosition): PatternColor? {
+        requireContains(position)
+        val index = rows[position.row].colorIndexAt(position.column)
+        if (index == 0) return null
+        return requireNotNull(palette.find { it.id == index.toString() }) {
+            "No palette color for index $index"
+        }
+    }
+
+    internal fun requireContains(position: CellPosition) {
+        require(position.row in 0 until height && position.column in 0 until width) {
+            "Cell $position is outside pattern $id ($width x $height)"
+        }
+    }
+}
