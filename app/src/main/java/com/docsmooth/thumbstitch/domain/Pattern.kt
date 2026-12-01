@@ -3,6 +3,15 @@ package com.docsmooth.thumbstitch.domain
 data class PatternColor(val id: String, val name: String, val argb: Long)
 
 class PatternRow internal constructor(private val runs: IntArray) {
+    fun forEachRun(action: (startColumn: Int, length: Int, colorIndex: Int) -> Unit) {
+        var start = 0
+        for (i in runs.indices step 2) {
+            val length = runs[i + 1]
+            action(start, length, runs[i])
+            start += length
+        }
+    }
+
     fun colorIndexAt(column: Int): Int {
         require(column >= 0)
         var end = 0

@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">ThumbStitch</string>
     <string name="welcome">ThumbStitch is ready for its first stitching prototype.</string>
+    <string name="pattern_grid_description">%1$s pattern, %2$d columns by %3$d rows</string>
 </resources>

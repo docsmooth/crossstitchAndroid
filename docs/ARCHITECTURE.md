@@ -260,6 +260,14 @@ Render three conceptual layers:
 
 Committed stitches should be rendered from the semantic game state, not from freehand input samples.
 
+The static pattern screen fits the whole board in its available space. It draws
+run-encoded target color hints on the fabric, grid intersections as holes, and
+the connections in sparse progress using each stitched cell's own color.
+Cell-owned connections are drawn in row-major cell order and connection enum
+order, including coincident edges; drawing does not change or assess progress.
+The built-in heart starts with empty in-memory progress. Input, zooming, and
+saving are later work.
+
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
 ## 10. Viewport behavior
