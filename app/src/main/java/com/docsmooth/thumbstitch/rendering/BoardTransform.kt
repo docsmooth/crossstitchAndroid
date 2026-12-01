@@ -1,6 +1,7 @@
 package com.docsmooth.thumbstitch.rendering
 
 import com.docsmooth.thumbstitch.domain.CellPosition
+import kotlin.math.round
 
 internal data class ScreenPoint(val x: Float, val y: Float)
 internal data class BoardPoint(val x: Float, val y: Float)
@@ -32,7 +33,7 @@ internal class BoardTransform(
     }
 
     fun screenToBoard(point: ScreenPoint): BoardPoint =
-        BoardPoint((point.x - originX) / scale, (point.y - originY) / scale)
+        BoardPoint(screenToBoardAxis(point.x, originX), screenToBoardAxis(point.y, originY))
 
     fun boardToScreen(point: BoardPoint): ScreenPoint =
         ScreenPoint(originX + point.x * scale, originY + point.y * scale)
@@ -55,6 +56,13 @@ internal class BoardTransform(
     fun cellLocalToBoard(position: CellPosition, point: CellLocalPoint): BoardPoint {
         requireCell(position)
         return BoardPoint(position.column + point.x, position.row + point.y)
+    }
+
+    private fun screenToBoardAxis(value: Float, origin: Float): Float {
+        val coordinate = (value - origin) / scale
+        val boundary = round(coordinate)
+        // Preserve the exact grid lines produced by boardToScreen despite inverse rounding.
+        return if (coordinate.isFinite() && value == origin + boundary * scale) boundary else coordinate
     }
 
     private fun requireCell(position: CellPosition) {

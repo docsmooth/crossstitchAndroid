@@ -56,6 +56,29 @@ class BoardTransformTest {
     }
 
     @Test
+    fun renderedBoundariesRoundTripWithFractionalCellSizes() {
+        val fractionalLayout = fitBoard(1080f, 1080f, columns = 20, rows = 20, padding = 48f)
+        for (transform in listOf(
+            BoardTransform(fractionalLayout, 20, 20),
+            BoardTransform(fractionalLayout, 20, 20, zoom = 1.3f, panX = 7.5f, panY = -11.25f),
+        )) {
+            for (index in 0..20) {
+                val boundary = BoardPoint(index.toFloat(), index.toFloat())
+                val roundTrip = transform.screenToBoard(transform.boardToScreen(boundary))
+                assertEquals(boundary, roundTrip)
+                if (index < 20) {
+                    assertEquals(
+                        LocatedCell(CellPosition(index, index), CellLocalPoint(0f, 0f)),
+                        transform.boardToCell(roundTrip),
+                    )
+                } else {
+                    assertNull(transform.boardToCell(roundTrip))
+                }
+            }
+        }
+    }
+
+    @Test
     fun localCoordinatesRoundTripIncludingCornersAndOutOfCellStrokePoints() {
         val transform = BoardTransform(layout, 3, 2)
         val cell = CellPosition(1, 2)
