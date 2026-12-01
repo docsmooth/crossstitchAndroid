@@ -1,0 +1,70 @@
+package com.docsmooth.thumbstitch.domain
+
+import java.util.Collections
+
+data class CellPosition(val row: Int, val column: Int) {
+    fun intersection(corner: CellCorner): GridIntersection =
+        GridIntersection(row + corner.rowOffset, column + corner.columnOffset)
+}
+
+data class GridIntersection(val row: Int, val column: Int)
+
+enum class CellCorner(val rowOffset: Int, val columnOffset: Int) {
+    TOP_LEFT(0, 0),
+    TOP_RIGHT(0, 1),
+    BOTTOM_LEFT(1, 0),
+    BOTTOM_RIGHT(1, 1),
+}
+
+enum class StitchConnection(val start: CellCorner, val end: CellCorner) {
+    BACKSLASH(CellCorner.TOP_LEFT, CellCorner.BOTTOM_RIGHT),
+    SLASH(CellCorner.BOTTOM_LEFT, CellCorner.TOP_RIGHT),
+    TOP(CellCorner.TOP_LEFT, CellCorner.TOP_RIGHT),
+    BOTTOM(CellCorner.BOTTOM_LEFT, CellCorner.BOTTOM_RIGHT),
+    LEFT(CellCorner.TOP_LEFT, CellCorner.BOTTOM_LEFT),
+    RIGHT(CellCorner.TOP_RIGHT, CellCorner.BOTTOM_RIGHT),
+}
+
+class StitchCellProgress(colorId: String, connections: Set<StitchConnection>) {
+    val colorId: String = colorId
+    val connections: Set<StitchConnection> = Collections.unmodifiableSet(connections.toSet())
+
+    init {
+        require(colorId.isNotBlank()) { "Stitched color ID must not be blank" }
+        require(this.connections.isNotEmpty()) { "A stitched cell must have at least one connection" }
+    }
+}
+
+class PatternProgress(
+    val pattern: Pattern,
+    patternId: String = pattern.id,
+    patternRevision: Int = pattern.revision,
+    cells: Map<CellPosition, StitchCellProgress> = emptyMap(),
+) {
+    val patternId: String = patternId
+    val patternRevision: Int = patternRevision
+    val cells: Map<CellPosition, StitchCellProgress> = Collections.unmodifiableMap(cells.toMap())
+
+    init {
+        require(patternId == pattern.id && patternRevision == pattern.revision) {
+            "Progress pattern identity and revision must match the pattern"
+        }
+        for ((position, progress) in this.cells) {
+            pattern.requireContains(position)
+            require(pattern.palette.any { it.id == progress.colorId }) {
+                "Unknown stitched color ID ${progress.colorId}"
+            }
+        }
+    }
+
+    fun cellAt(position: CellPosition): StitchCellProgress? {
+        pattern.requireContains(position)
+        return cells[position]
+    }
+
+    fun withCell(position: CellPosition, progress: StitchCellProgress?): PatternProgress {
+        pattern.requireContains(position)
+        val updated = if (progress == null) cells - position else cells + (position to progress)
+        return PatternProgress(pattern, patternId, patternRevision, updated)
+    }
+}
