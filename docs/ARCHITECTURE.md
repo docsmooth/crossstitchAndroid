@@ -227,9 +227,8 @@ A first implementation should intentionally be geometric rather than ML-based.
 ```kotlin
 sealed interface StrokeRecognitionResult {
     data class Accepted(
-        val row: Int,
-        val column: Int,
-        val diagonal: Diagonal
+        val position: CellPosition,
+        val connection: StitchConnection
     ) : StrokeRecognitionResult
 
     data class Rejected(val reason: RejectReason) : StrokeRecognitionResult
@@ -238,7 +237,17 @@ sealed interface StrokeRecognitionResult {
 }
 ```
 
-Possible rejection reasons should be explicit and testable: `NOT_OPPOSITE_CORNERS`, `TOO_SHORT`, `TOO_FAR_FROM_CORNER`, `CROSSES_MULTIPLE_CELLS`, `WRONG_COLOR`, etc.
+The recognizer reports geometry only: `connection` is one of the two diagonal
+`StitchConnection` values. It does not choose a thread color, compare against
+the pattern target, or decide whether a repeated or wrong-color leg is legal.
+Those are game-policy decisions over `Pattern` and `PatternProgress`, kept
+outside recognition so the geometric unit tests remain independent of UI and
+gameplay policy.
+
+Possible geometric rejection reasons should be explicit and testable:
+`NOT_OPPOSITE_CORNERS`, `TOO_SHORT`, `TOO_FAR_FROM_CORNER`, and
+`CROSSES_MULTIPLE_CELLS`. Wrong-color rejection belongs to the separately
+configurable gameplay policy, not the recognizer.
 
 ### 8.4 Questions to test with Amanda
 
@@ -506,7 +515,7 @@ Add `.github/copilot-instructions.md` early. Suggested project rules:
 
 ### Milestone 0: Repository/bootstrap
 
-**Issue 1 - Bootstrap Android project**
+**Issue 3 - Bootstrap Android project**
 - Kotlin
 - Jetpack Compose
 - minSdk 26
@@ -514,30 +523,30 @@ Add `.github/copilot-instructions.md` early. Suggested project rules:
 - package structure
 - initial README
 
-**Issue 2 - Add AndroidX Ink spike**
+**Issue 4 - Add AndroidX Ink spike**
 - Render an in-progress finger stroke on a blank Compose screen.
 - Confirm acceptable latency on a physical Android device.
 - Record chosen Ink version and required modules.
 - No game logic yet.
 
-**Issue 3 - Establish Copilot/project contribution instructions**
+**Issue 5 - Establish Copilot/project contribution instructions**
 - Add `.github/copilot-instructions.md`.
 - Add issue/PR templates if useful.
 - Document build/test commands.
 
 ### Milestone 1: Domain and pattern
 
-**Issue 4 - Implement core stitch domain model**
+**Issue 7 - Implement core stitch domain model**
 - Pattern, cells, palette, stitch state, progress.
 - Unit tests.
 
-**Issue 5 - Define/load built-in pattern JSON**
+**Issue 8 - Define/load built-in pattern JSON**
 - Define schema v1.
 - Parser/validation.
 - Add 20x20 heart.
 - Failure behavior for invalid assets.
 
-**Issue 6 - Render static pattern grid**
+**Issue 9 - Render static pattern grid**
 - Fabric/grid.
 - Pattern hints.
 - Existing stitch states.
@@ -545,57 +554,72 @@ Add `.github/copilot-instructions.md` early. Suggested project rules:
 
 ### Milestone 2: Core interaction
 
-**Issue 7 - Implement coordinate transformation service**
+**Issue 11 - Implement coordinate transformation service**
 - screen -> board -> cell-local
 - inverse transform tests
 - handling boundaries
+- Reuse the board layout geometry already used by rendering; keep transform ownership centralized.
 
-**Issue 8 - Implement geometric stitch recognizer**
+**Issue 12 - Implement geometric stitch recognizer**
 - classify `/` and `\`
 - corner tolerance
 - minimum traversal
 - rejection reasons
 - dense unit-test suite
+- Keep the API/configuration Android- and Ink-independent; path-deviation rejection remains optional.
 
-**Issue 9 - Connect live stroke input to recognizer**
+**Issue 13 - Connect live stroke input to recognizer**
 - input lifecycle
 - transient rendering
 - cancellation
 - accepted/rejected callback
+- Preserve single-pointer ownership and forward accepted geometry to the domain transition API.
 
-**Issue 10 - Snap accepted strokes to canonical thread**
+**Issue 14 - Snap accepted strokes to canonical thread**
 - replace live freehand path with rendered diagonal
 - transition/animation optional
 - do not persist raw path
+- Snap only after domain acceptance; rejected or cancelled input removes the transient preview.
 
-**Issue 11 - Combine half stitches into X completion**
+**Issue 15 - Combine half stitches into X completion**
 - first-leg and second-leg state transition
 - duplicate behavior
 - completion feedback
+- Define semantic transition/duplicate behavior independently of input and rendering.
+
+The Milestone 2 issues are appropriately scoped for the next implementation
+step now that the static grid is complete. Implement coordinate conversion
+before connecting pointer input; recognition can be developed and tested
+independently on normalized cell-local points. Implement the half-stitch
+transition API before or alongside input integration, even though its issue
+number follows #13: integration needs a domain operation to apply an accepted
+leg, and snapping depends on the resulting semantic progress. Keep
+wrong-color and stitch-order choices as separate gameplay policies, not
+recognizer rules; wrong-color policy is tracked in Milestone 3.
 
 ### Milestone 3: Playable prototype
 
-**Issue 12 - Implement thread-color palette**
+**Issue 17 - Implement thread-color palette**
 - current color selection
 - accessible color labels/symbols
 - indication of current selection
 
-**Issue 13 - Define wrong-color policy and implement it**
+**Issue 18 - Define wrong-color policy and implement it**
 - Start with strict assist mode if no preference has yet been established.
 - Make policy separable/configurable.
 
-**Issue 14 - Add pinch zoom and two-finger pan**
+**Issue 19 - Add pinch zoom and two-finger pan**
 - navigation claims multi-touch gestures
 - active stitch is cancelled when second pointer enters
 - bounded zoom/pan
 
-**Issue 15 - Add haptic/visual feedback**
+**Issue 20 - Add haptic/visual feedback**
 - half-stitch
 - completed X
 - rejected stroke
 - user setting to disable haptics
 
-**Issue 16 - Persist and restore progress**
+**Issue 21 - Persist and restore progress**
 - local repository
 - save on semantic state changes
 - restore after process/app restart
@@ -603,7 +627,7 @@ Add `.github/copilot-instructions.md` early. Suggested project rules:
 
 ### Milestone 4: Amanda validation build
 
-**Issue 17 - Produce first installable prototype**
+**Issue 23 - Produce first installable prototype**
 Acceptance criteria:
 - launches directly into the heart pattern or has a one-tap start
 - user can select thread color
@@ -612,7 +636,7 @@ Acceptance criteria:
 - pinch/pan works without unwanted stitches
 - progress survives restart
 
-**Issue 18 - Conduct UX test and capture tuning decisions**
+**Issue 24 - Conduct UX test and capture tuning decisions**
 Evaluate:
 - corner tolerance
 - minimum traversal
