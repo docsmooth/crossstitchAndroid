@@ -193,6 +193,14 @@ The recognizer should primarily consume cell-local coordinates. A 12 mm physical
 
 A dedicated transform component should own conversions. Do not duplicate transformation math in gesture recognition and rendering.
 
+`BoardTransform` uses the fitted rendering layout, with board coordinates measured
+in cell widths from the top-left corner. Zoom scales the fitted cell size around
+that origin; pan is a screen-pixel offset applied afterward. Cell lookup uses
+half-open bounds: shared edges belong to the cell to the right or below, and the
+outer right and bottom edges are outside the board. Once a cell is selected,
+local conversion also allows points outside `0.0..1.0` to follow a stroke that
+leaves the cell. A zero-sized layout cannot produce an invertible transform.
+
 ## 8. Stitch recognition
 
 ### 8.1 Input
