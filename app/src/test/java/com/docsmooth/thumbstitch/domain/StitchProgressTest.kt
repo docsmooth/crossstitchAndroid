@@ -32,6 +32,35 @@ class StitchProgressTest {
     }
 
     @Test
+    fun usedColorsComeFromRunsIncludingFabricButNotUnusedPaletteEntries() {
+        val withUnusedColor = pattern.copy(
+            palette = listOf(pattern.palette[1], pattern.palette[0], PatternColor("3", "Unused", 0xFFFFFFFFL)),
+        )
+        assertEquals(setOf(0, 1, 2), withUnusedColor.usedColorIndices())
+        assertEquals(setOf(2), pattern.copy(rows = listOf(PatternRow(intArrayOf(2, 2)))).usedColorIndices())
+        assertEquals(setOf(0), pattern.copy(rows = listOf(PatternRow(intArrayOf(0, 2)))).usedColorIndices())
+    }
+
+    @Test
+    fun selectedColorMustMatchTargetAndExistingThread() {
+        val red = CellPosition(0, 1)
+        val empty = CellPosition(0, 0)
+        val progress = PatternProgress(pattern)
+        assertTrue(progress === progress.withStitch(red, StitchConnection.SLASH, "2"))
+        assertTrue(progress === progress.withStitch(red, StitchConnection.SLASH, null))
+        assertTrue(progress === progress.withStitch(empty, StitchConnection.SLASH, "1"))
+        assertInvalid { progress.withStitch(red, StitchConnection.SLASH, "missing") }
+
+        val firstLeg = progress.withStitch(red, StitchConnection.SLASH, "1")
+        assertEquals("1", firstLeg.cellAt(red)?.colorId)
+        assertTrue(firstLeg === firstLeg.withStitch(red, StitchConnection.BACKSLASH, "2"))
+        assertTrue(firstLeg.withStitch(red, StitchConnection.BACKSLASH, "1").isCellComplete(red))
+
+        val existingOtherColor = progress.withCell(red, StitchCellProgress("2", setOf(StitchConnection.SLASH)))
+        assertTrue(existingOtherColor === existingOtherColor.withStitch(red, StitchConnection.BACKSLASH, "1"))
+    }
+
+    @Test
     fun twoOppositeDiagonalsCompleteCellInEitherOrderAndAcrossSkippedCells() {
         val a = CellPosition(0, 1)
         val b = CellPosition(1, 1)

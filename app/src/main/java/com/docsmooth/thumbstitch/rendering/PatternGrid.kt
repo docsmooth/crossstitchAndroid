@@ -29,11 +29,14 @@ import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.PatternProgress
 
+val FabricColor = Color(0xFFF4EDE0)
+
 @Composable
 fun PatternGrid(
     progress: PatternProgress,
     modifier: Modifier = Modifier,
     onStrokeResult: (StrokeRecognitionResult) -> Unit = {},
+    previewColor: Color = Color(0xFF3A3A3A),
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -112,7 +115,7 @@ fun PatternGrid(
         }
         val origin = screenPoint(0, 0)
         val boardSize = Size(pattern.width * cell, pattern.height * cell)
-        drawRect(Color(0xFFF4EDE0), origin, boardSize)
+        drawRect(FabricColor, origin, boardSize)
 
         pattern.rows.forEachIndexed { row, patternRow ->
             patternRow.forEachRun { start, length, index ->
@@ -163,7 +166,7 @@ fun PatternGrid(
             val from = transform.boardToScreen(it.anchor)
             val to = transform.boardToScreen(it.pointer)
             drawLine(
-                color = Color(0xFF3A3A3A),
+                color = previewColor,
                 start = Offset(from.x, from.y),
                 end = Offset(to.x, to.y),
                 strokeWidth = (cell * 0.14f).coerceAtLeast(0.75f),

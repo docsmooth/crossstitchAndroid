@@ -282,7 +282,11 @@ run-encoded target color hints on the fabric, grid intersections as holes, and
 the connections in sparse progress using each stitched cell's own color.
 Cell-owned connections are drawn in row-major cell order and connection enum
 order, including coincident edges; drawing does not change or assess progress.
-The built-in heart starts with empty in-memory progress. Saving is later work.
+The built-in small cow starts with empty in-memory progress. The thread drawer
+lists only colors used by the loaded pattern, including fabric when empty cells
+occur. Fabric is not stitchable; a selected thread must match the target color.
+The thread drawer uses labeled swatches that can later be replaced with spool
+artwork. Saving is later work.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 

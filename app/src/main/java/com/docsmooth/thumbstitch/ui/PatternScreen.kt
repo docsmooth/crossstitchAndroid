@@ -2,170 +2,177 @@ package com.docsmooth.thumbstitch.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.docsmooth.thumbstitch.R
+import com.docsmooth.thumbstitch.domain.Pattern
+import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
+import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
+import kotlinx.coroutines.launch
 
 @Composable
 fun PatternScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var progress by remember(context) {
-        mutableStateOf(PatternProgress(BuiltInPatterns(context.assets).loadSmallCow()))
-    }
-    var selectedColorId by remember(progress.pattern) {
-        // Find the first color that appears in the pattern
-        val usedColorIds = mutableSetOf<String>()
-        progress.pattern.rows.forEach { row ->
-            row.forEachRun { _, _, colorIndex ->
-                if (colorIndex != 0) {
-                    usedColorIds.add(colorIndex.toString())
-                }
-            }
-        }
-        mutableStateOf(usedColorIds.firstOrNull() ?: "")
-    }
-
-    Column(modifier = modifier.fillMaxSize()) {
-        // Color palette selector
-        ColorPalette(
-            pattern = progress.pattern,
-            selectedColorId = selectedColorId,
-            onColorSelected = { selectedColorId = it },
-            modifier = Modifier
-                .fillMaxSize(1f)
-                .weight(0.1f)
-                .background(Color(0xFFEEEEEE))
-                .padding(8.dp)
-        )
-
-        // Pattern grid
-        PatternGrid(
-            progress = progress,
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(0.9f),
-            onStrokeResult = { result ->
-                if (result is StrokeRecognitionResult.Accepted) {
-                    progress = progress.withStitch(result.position, result.connection)
-                }
-            },
-        )
-    }
+    val pattern = remember(context) { BuiltInPatterns(context.assets).loadSmallCow() }
+    PatternEditor(pattern, modifier)
 }
 
 @Composable
-fun ColorPalette(
-    pattern: com.docsmooth.thumbstitch.domain.Pattern,
-    selectedColorId: String,
-    onColorSelected: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val usedColorIds = remember(pattern) {
-        val ids = mutableSetOf<String>()
-        pattern.rows.forEach { row ->
-            row.forEachRun { _, _, colorIndex ->
-                if (colorIndex != 0) {
-                    ids.add(colorIndex.toString())
-                }
-            }
-        }
-        // Add empty color (canvas) for consistency
-        ids.add("0")
-        ids.sorted()
+internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
+    val usedIndices = remember(pattern) { pattern.usedColorIndices() }
+    val colors = remember(pattern, usedIndices) {
+        pattern.palette.filter { it.id.toInt() in usedIndices }
     }
+    var selectedColorId by remember(pattern) { mutableStateOf(colors.firstOrNull()?.id) }
+    var progress by remember(pattern) { mutableStateOf(PatternProgress(pattern)) }
+    var showColors by remember(pattern) { mutableStateOf(false) }
+    val selectedColor = colors.firstOrNull { it.id == selectedColorId }
+    val fabricName = stringResource(R.string.fabric_color)
+    val wrongColorMessage = stringResource(R.string.wrong_thread_color)
+    val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    val colorMap = remember(pattern) {
-        (listOf(Color(0xFFF4EDE0)) + pattern.palette.map { Color(it.argb) })
-            .mapIndexed { index, color -> (if (index == 0) "0" else index.toString()) to color }
-            .toMap()
-    }
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        usedColorIds.forEach { colorId ->
-            val color = colorMap[colorId] ?: Color.Gray
-            val colorLabel = if (colorId == "0") "empty" else {
-                pattern.palette.find { it.id == colorId }?.name ?: "unknown"
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHost) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Button(
+                onClick = { showColors = true },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
+                Text(
+                    stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
-
-            ThreadSpool(
-                colorId = colorId,
-                color = color,
-                label = colorLabel,
-                isSelected = selectedColorId == colorId,
-                onClick = { onColorSelected(colorId) },
+            PatternGrid(
+                progress = progress,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+                onStrokeResult = { result ->
+                    if (result is StrokeRecognitionResult.Accepted) {
+                        val target = pattern.targetColorAt(result.position)
+                        if (target == null || target.id != selectedColorId) {
+                            scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
+                        } else {
+                            progress = progress.withStitch(result.position, result.connection, selectedColorId)
+                        }
+                    }
+                },
             )
         }
     }
-}
 
-/**
- * Renders a thread spool representation for a single color.
- * Currently displays a simple circular swatch, but can be extended to show
- * actual thread spool imagery or other visual representations.
- */
-@Composable
-fun ThreadSpool(
-    colorId: String,
-    color: Color,
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier.size(44.dp),
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        ColorSwatch(
-            color = color,
-            isSelected = isSelected,
-            modifier = modifier,
+    if (showColors) {
+        ColorDrawer(
+            colors = colors,
+            showFabric = 0 in usedIndices,
+            selectedColorId = selectedColorId,
+            onSelect = {
+                selectedColorId = it
+                showColors = false
+            },
+            onDismiss = { showColors = false },
         )
     }
 }
 
-/**
- * A simple circular color indicator. This component focuses solely on
- * visual representation of a color swatch.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ColorSwatch(
-    color: Color,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
+private fun ColorDrawer(
+    colors: List<PatternColor>,
+    showFabric: Boolean,
+    selectedColorId: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val borderModifier = if (isSelected) {
-        modifier.border(3.dp, Color.Black, CircleShape)
-    } else {
-        modifier.border(1.dp, Color.Gray, CircleShape)
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(
+            stringResource(R.string.thread_colors_title),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+        LazyColumn(Modifier.heightIn(max = 480.dp).selectableGroup()) {
+            if (showFabric) {
+                item(key = "fabric") {
+                    ColorOption(
+                        name = stringResource(R.string.fabric_color),
+                        color = FabricColor,
+                        selected = selectedColorId == null,
+                        onClick = { onSelect(null) },
+                    )
+                }
+            }
+            items(colors, key = { it.id }) { color ->
+                ColorOption(
+                    name = color.name,
+                    color = Color(color.argb),
+                    selected = selectedColorId == color.id,
+                    onClick = { onSelect(color.id) },
+                )
+            }
+        }
     }
+}
 
-    androidx.compose.material3.Surface(
-        shape = CircleShape,
-        modifier = borderModifier,
-        color = color,
-    ) {}
+@Composable
+private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        ThreadColorSwatch(color)
+        Text(name, Modifier.weight(1f))
+        if (selected) Text(stringResource(R.string.selected_color))
+    }
+}
+
+@Composable
+private fun ThreadColorSwatch(color: Color) {
+    Box(
+        Modifier.size(32.dp)
+            .background(color, CircleShape)
+            .border(1.dp, Color.DarkGray, CircleShape),
+    )
 }
