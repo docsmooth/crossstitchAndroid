@@ -29,10 +29,17 @@ class StitchCellProgress(colorId: String, connections: Set<StitchConnection>) {
     val colorId: String = colorId
     val connections: Set<StitchConnection> = Collections.unmodifiableSet(connections.toSet())
 
+    /** True once both diagonal legs exist, regardless of the order they were stitched in. */
+    val isCrossComplete: Boolean
+        get() = StitchConnection.BACKSLASH in this.connections && StitchConnection.SLASH in this.connections
+
     init {
         require(colorId.isNotBlank()) { "Stitched color ID must not be blank" }
         require(this.connections.isNotEmpty()) { "A stitched cell must have at least one connection" }
     }
+
+    fun withConnection(connection: StitchConnection): StitchCellProgress =
+        if (connection in connections) this else StitchCellProgress(colorId, connections + connection)
 }
 
 class PatternProgress(
@@ -60,6 +67,23 @@ class PatternProgress(
     fun cellAt(position: CellPosition): StitchCellProgress? {
         pattern.requireContains(position)
         return cells[position]
+    }
+
+    fun isCellComplete(position: CellPosition): Boolean = cellAt(position)?.isCrossComplete == true
+
+    val completedCellCount: Int
+        get() = cells.values.count { it.isCrossComplete }
+
+    /**
+     * Records a recognized diagonal leg against the pattern's target color. Returns this
+     * unchanged for off-pattern (empty) cells or cells already stitched in a different color.
+     */
+    fun withStitch(position: CellPosition, connection: StitchConnection): PatternProgress {
+        val color = pattern.targetColorAt(position) ?: return this
+        val existing = cells[position]
+        if (existing != null && existing.colorId != color.id) return this
+        val updated = existing?.withConnection(connection) ?: StitchCellProgress(color.id, setOf(connection))
+        return if (updated === existing) this else withCell(position, updated)
     }
 
     fun withCell(position: CellPosition, progress: StitchCellProgress?): PatternProgress {

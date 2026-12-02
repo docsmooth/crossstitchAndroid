@@ -32,6 +32,35 @@ class StitchProgressTest {
     }
 
     @Test
+    fun twoOppositeDiagonalsCompleteCellInEitherOrderAndAcrossSkippedCells() {
+        val a = CellPosition(0, 1)
+        val b = CellPosition(1, 1)
+        var progress = PatternProgress(pattern)
+            .withStitch(a, StitchConnection.BACKSLASH)
+            .withStitch(b, StitchConnection.SLASH)
+        assertFalse(progress.isCellComplete(a))
+        assertFalse(progress.isCellComplete(b))
+        progress = progress
+            .withStitch(b, StitchConnection.BACKSLASH)
+            .withStitch(a, StitchConnection.SLASH)
+        assertTrue(progress.isCellComplete(a))
+        assertTrue(progress.isCellComplete(b))
+        assertEquals(2, progress.completedCellCount)
+    }
+
+    @Test
+    fun repeatedLegDoesNotCompleteAndWrongColorOrEmptyCellsAreIgnored() {
+        val position = CellPosition(0, 1)
+        val once = PatternProgress(pattern).withStitch(position, StitchConnection.SLASH)
+        assertFalse(once.withStitch(position, StitchConnection.SLASH).isCellComplete(position))
+        assertNull(once.withStitch(CellPosition(0, 0), StitchConnection.SLASH).cellAt(CellPosition(0, 0)))
+        val wrongColor = PatternProgress(pattern)
+            .withCell(position, StitchCellProgress("2", setOf(StitchConnection.SLASH)))
+            .withStitch(position, StitchConnection.BACKSLASH)
+        assertFalse(wrongColor.isCellComplete(position))
+    }
+
+    @Test
     fun allConnectionCombinationsAreRepresentable() {
         val connections = StitchConnection.entries
         assertEquals(6, connections.size)
