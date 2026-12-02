@@ -2,4 +2,9 @@
     <string name="app_name">ThumbStitch</string>
     <string name="welcome">ThumbStitch is ready for its first stitching prototype.</string>
     <string name="pattern_grid_description">%1$s pattern, %2$d columns by %3$d rows</string>
+    <string name="thread_color_button">Thread: %1$s</string>
+    <string name="thread_colors_title">Thread colors</string>
+    <string name="fabric_color">Fabric (not stitchable)</string>
+    <string name="wrong_thread_color">Choose the matching thread color to stitch this cell.</string>
+    <string name="selected_color">Selected</string>
 </resources>

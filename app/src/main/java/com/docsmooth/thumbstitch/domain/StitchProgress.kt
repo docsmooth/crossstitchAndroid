@@ -75,11 +75,19 @@ class PatternProgress(
         get() = cells.values.count { it.isCrossComplete }
 
     /**
-     * Records a recognized diagonal leg against the pattern's target color. Returns this
-     * unchanged for off-pattern (empty) cells or cells already stitched in a different color.
+     * Records a recognized leg only when the selected color matches the target.
+     * A null color represents fabric, which cannot currently be stitched.
      */
-    fun withStitch(position: CellPosition, connection: StitchConnection): PatternProgress {
+    fun withStitch(
+        position: CellPosition,
+        connection: StitchConnection,
+        colorId: String? = pattern.targetColorAt(position)?.id,
+    ): PatternProgress {
+        require(colorId == null || pattern.palette.any { it.id == colorId }) {
+            "Unknown stitched color ID $colorId"
+        }
         val color = pattern.targetColorAt(position) ?: return this
+        if (color.id != colorId) return this
         val existing = cells[position]
         if (existing != null && existing.colorId != color.id) return this
         val updated = existing?.withConnection(connection) ?: StitchCellProgress(color.id, setOf(connection))

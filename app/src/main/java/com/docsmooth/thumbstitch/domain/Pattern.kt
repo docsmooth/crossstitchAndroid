@@ -32,6 +32,12 @@ data class Pattern(
     val palette: List<PatternColor>,
     val rows: List<PatternRow>,
 ) {
+    fun usedColorIndices(): Set<Int> {
+        val indices = mutableSetOf<Int>()
+        rows.forEach { row -> row.forEachRun { _, _, index -> indices.add(index) } }
+        return indices
+    }
+
     fun targetColorAt(position: CellPosition): PatternColor? {
         requireContains(position)
         val index = rows[position.row].colorIndexAt(position.column)

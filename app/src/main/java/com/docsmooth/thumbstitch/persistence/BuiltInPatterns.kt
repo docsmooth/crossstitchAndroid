@@ -6,6 +6,7 @@ import java.io.IOException
 
 class BuiltInPatterns(private val assets: AssetManager) {
     fun loadHeart(): Pattern = load("patterns/heart.json")
+    fun loadSmallCow(): Pattern = load("patterns/charlotte-grandma-cow-small.json")
 
     private fun load(path: String): Pattern {
         try {
