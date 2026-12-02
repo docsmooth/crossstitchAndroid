@@ -73,4 +73,30 @@ class LiveStrokeControllerTest {
         controller.onStrokeFinished(s(20f, 20f))
         assertEquals(1, results.size)
     }
+
+    @Test
+    fun zoomedAndPannedStrokesPreserveBothDiagonalOrientations() {
+        val transformed = BoardTransform(BoardLayout(10f, 20f, 10f), 3, 3, zoom = 3f, panX = -8f, panY = 7f)
+        val transformedResults = mutableListOf<StrokeRecognitionResult>()
+        val transformedController = LiveStrokeController(
+            transformed,
+            onPreviewChanged = {},
+            onResult = { transformedResults += it },
+        )
+        fun sample(point: BoardPoint): StrokeSample {
+            val screen = transformed.boardToScreen(point)
+            return s(screen.x, screen.y)
+        }
+        transformedController.onStrokeStarted(sample(BoardPoint(1f, 1f)))
+        transformedController.onStrokeFinished(sample(BoardPoint(2f, 2f)))
+        transformedController.onStrokeStarted(sample(BoardPoint(1f, 2f)))
+        transformedController.onStrokeFinished(sample(BoardPoint(2f, 1f)))
+        assertEquals(
+            listOf(
+                StrokeRecognitionResult.Accepted(CellPosition(1, 1), StitchConnection.BACKSLASH),
+                StrokeRecognitionResult.Accepted(CellPosition(1, 1), StitchConnection.SLASH),
+            ),
+            transformedResults,
+        )
+    }
 }
