@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "grandma-cow-001",
+  "revision": 1,
+  "name": "Grandma Cow",
+  "width": 28,
+  "height": 22,
+  "palette": [
+    { "id": "1", "name": "grass green", "argb": "#FF69A93E" },
+    { "id": "2", "name": "cow light", "argb": "#FFE1E1EA" },
+    { "id": "3", "name": "cow gray", "argb": "#FF7A788A" },
+    { "id": "4", "name": "outline / dark gray", "argb": "#FF393744" },
+    { "id": "5", "name": "coral flower", "argb": "#FFD26C6A" },
+    { "id": "6", "name": "magenta flower", "argb": "#FFB93669" },
+    { "id": "7", "name": "tongue green", "argb": "#FF38952B" }
+  ],
+  "rows": [
+    "1x28",
+    "1x28",
+    "1x28",
+    "1x11 3x1 1x4 3x1 1x11",
+    "1x11 3x1 2x1 3x1 4x1 3x2 1x5 5x2 1x4",
+    "1x9 3x3 2x5 3x2 1x4 5x1 1x4",
+    "1x10 3x2 4x1 3x1 2x3 3x1 1x10",
+    "1x11 3x4 2x2 3x1 1x10",
+    "1x10 3x1 2x6 3x1 1x10",
+    "1x10 3x1 2x2 3x1 2x4 3x1 1x9",
+    "1x10 3x1 2x2 7x1 3x1 2x3 3x1 1x9",
+    "1x3 3x1 1x6 3x1 2x7 1x10",
+    "1x3 6x2 1x7 3x1 2x3 3x1 1x11",
+    "1x3 6x1 3x1 1x3 3x2 1x2 4x1 3x1 2x3 1x11",
+    "1x8 3x2 1x1 3x2 2x4 1x11",
+    "1x9 2x1 3x1 2x4 3x3 1x10",
+    "1x9 3x2 2x4 3x2 2x1 3x1 1x9",
+    "1x8 3x3 2x5 3x1 2x1 3x1 4x1 1x3 6x2 1x3",
+    "1x8 3x2 2x1 3x2 2x1 3x3 2x1 3x2 1x3 6x2 1x3",
+    "1x11 4x1 3x1 1x2 3x1 4x1 1x11",
+    "1x28",
+    "1x28"
+  ]
+}
