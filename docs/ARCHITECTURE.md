@@ -277,13 +277,12 @@ Render three conceptual layers:
 
 Committed stitches should be rendered from the semantic game state, not from freehand input samples.
 
-The static pattern screen fits the whole board in its available space. It draws
+The pattern screen initially fits the whole board in its available space. It draws
 run-encoded target color hints on the fabric, grid intersections as holes, and
 the connections in sparse progress using each stitched cell's own color.
 Cell-owned connections are drawn in row-major cell order and connection enum
 order, including coincident edges; drawing does not change or assess progress.
-The built-in heart starts with empty in-memory progress. Input, zooming, and
-saving are later work.
+The built-in heart starts with empty in-memory progress. Saving is later work.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
@@ -292,19 +291,22 @@ For MVP, visual thread can be a high-quality stylized line. More realistic floss
 Maintain viewport state independently of game state:
 
 ```kotlin
-data class ViewportState(
-    val scale: Float,
-    val offsetX: Float,
-    val offsetY: Float
+data class BoardViewport(
+    val zoom: Float,
+    val panX: Float,
+    val panY: Float
 )
 ```
 
-Initial constraints:
+Current constraints:
 
 - Minimum zoom: full pattern approximately fits screen
-- Maximum zoom: enough for a cell to be comfortably thumb-sized, initially perhaps 4x-8x fit scale
-- Pan is bounded so the board cannot be lost entirely off-screen
+- Maximum zoom: 8x fit scale
+- Pan is bounded to keep the viewport covered by the board on each axis where
+  the board is larger; a smaller board is centered on that axis
 - Transition from one-finger stitching to multi-touch navigation cancels the stitch candidate
+- Navigation owns the gesture until all fingers lift; rotation is not applied
+- Pinch zoom is centered on the fingers, subject to the zoom and pan bounds
 
 ## 11. Haptics and feedback
 

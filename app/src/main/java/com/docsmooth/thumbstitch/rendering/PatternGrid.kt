@@ -3,6 +3,9 @@ package com.docsmooth.thumbstitch.rendering
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.input.StrokeSample
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,49 +39,73 @@ fun PatternGrid(
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
     val description = stringResource(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height)
     var preview by remember { mutableStateOf<StrokePreview?>(null) }
+    var viewport by remember(pattern) { mutableStateOf(BoardViewport()) }
     val currentOnResult by rememberUpdatedState(onStrokeResult)
     val padding = with(LocalDensity.current) { 16.dp.toPx() }
 
     val inputModifier = Modifier.pointerInput(pattern, padding) {
-        val layout = fitBoard(size.width.toFloat(), size.height.toFloat(), pattern.width, pattern.height, padding)
-        if (layout.cellSize <= 0f) return@pointerInput
-        val controller = LiveStrokeController(
-            transform = BoardTransform(layout, pattern.width, pattern.height),
-            onPreviewChanged = { preview = it },
-            onResult = { currentOnResult(it) },
-        )
         awaitEachGesture {
             val down = awaitFirstDown()
+            val width = size.width.toFloat()
+            val height = size.height.toFloat()
+            val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
+            if (layout.cellSize <= 0f) return@awaitEachGesture
+            viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height)
+            val controller = LiveStrokeController(
+                transform = viewport.transform(layout, pattern.width, pattern.height),
+                onPreviewChanged = { preview = it },
+                onResult = { currentOnResult(it) },
+            )
             controller.onStrokeStarted(StrokeSample(down.position.x, down.position.y, down.uptimeMillis))
             val primary = down.id
-            while (true) {
-                val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == primary }
-                if (change == null || event.changes.size > 1) {
-                    controller.onStrokeCancelled()
-                    event.changes.forEach { it.consume() }
-                    // Swallow the rest of the gesture so remaining pointers do not start a stroke.
-                    do {
-                        val rest = awaitPointerEvent()
-                    } while (rest.changes.any { it.pressed })
-                    return@awaitEachGesture
+            var navigating = false
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == primary }
+                    if (!navigating && event.changes.any { it.id != primary && it.pressed }) {
+                        controller.onStrokeCancelled()
+                        navigating = true
+                    }
+                    if (navigating) {
+                        if (event.changes.count { it.pressed && it.previousPressed } >= 2) {
+                            val centroid = event.calculateCentroid(useCurrent = false)
+                            val pan = event.calculatePan()
+                            viewport = viewport.navigate(
+                                layout, pattern.width, pattern.height, width, height,
+                                ScreenPoint(centroid.x, centroid.y),
+                                ScreenPoint(pan.x, pan.y),
+                                event.calculateZoom(),
+                            )
+                        }
+                        event.changes.forEach { it.consume() }
+                        if (event.changes.none { it.pressed }) return@awaitEachGesture
+                        continue
+                    }
+                    if (change == null || change.isConsumed) {
+                        controller.onStrokeCancelled()
+                        return@awaitEachGesture
+                    }
+                    change.consume()
+                    val sample = StrokeSample(change.position.x, change.position.y, change.uptimeMillis)
+                    if (!change.pressed) {
+                        controller.onStrokeFinished(sample)
+                        return@awaitEachGesture
+                    }
+                    controller.onStrokeMoved(sample)
                 }
-                change.consume()
-                val sample = StrokeSample(change.position.x, change.position.y, change.uptimeMillis)
-                if (!change.pressed) {
-                    controller.onStrokeFinished(sample)
-                    return@awaitEachGesture
-                }
-                controller.onStrokeMoved(sample)
+            } finally {
+                controller.onStrokeCancelled()
             }
         }
     }
 
-    Canvas(modifier = modifier.then(inputModifier).semantics { contentDescription = description }) {
+    Canvas(modifier = modifier.clipToBounds().then(inputModifier).semantics { contentDescription = description }) {
         val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, 16.dp.toPx())
-        val cell = layout.cellSize
-        if (cell <= 0f) return@Canvas
-        val transform = BoardTransform(layout, pattern.width, pattern.height)
+        if (layout.cellSize <= 0f) return@Canvas
+        val currentViewport = viewport.bounded(layout, pattern.width, pattern.height, size.width, size.height)
+        val cell = layout.cellSize * currentViewport.zoom
+        val transform = currentViewport.transform(layout, pattern.width, pattern.height)
         fun screenPoint(x: Int, y: Int): Offset {
             val point = transform.boardToScreen(BoardPoint(x.toFloat(), y.toFloat()))
             return Offset(point.x, point.y)
