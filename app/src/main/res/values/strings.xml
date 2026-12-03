@@ -9,4 +9,6 @@
     <string name="selected_color">Selected</string>
     <string name="stitch_remover_mode">Stitch Remover</string>
     <string name="stitch_remover">Stitch Remover</string>
+    <string name="progress_load_error">Could not load saved progress. Your save has not been changed.</string>
+    <string name="progress_save_error">Could not save progress. Your latest changes may be lost.</string>
 </resources>

@@ -32,6 +32,7 @@ class StitchRemoverTest {
 
     @Test
     fun removesOnlyFirstMatchingConnection() {
+        val remover = StitchRemover(StitchRemoverConfig(protectCompletedCells = false))
         val position = CellPosition(0, 0)
         val progress = PatternProgress(testPattern()).withStitch(
             position, StitchConnection.BACKSLASH, "1"

@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,33 +46,77 @@ import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
+import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
+import com.docsmooth.thumbstitch.persistence.ProgressRepository
+import com.docsmooth.thumbstitch.persistence.SavedProgress
+import com.docsmooth.thumbstitch.persistence.saveIfChanged
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun PatternScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val pattern = remember(context) { BuiltInPatterns(context.assets).loadSmallCow() }
-    PatternEditor(pattern, modifier)
+    val repository = remember(context) { LocalProgressRepository(context.filesDir) }
+    PatternEditor(pattern, modifier, repository)
 }
 
 @Composable
-internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
+internal fun PatternEditor(
+    pattern: Pattern,
+    modifier: Modifier = Modifier,
+    repository: ProgressRepository? = null,
+) {
     val usedIndices = remember(pattern) { pattern.usedColorIndices() }
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
-    var selectedColorId by remember(pattern) { mutableStateOf(colors.firstOrNull()?.id) }
-    var progress by remember(pattern) { mutableStateOf(PatternProgress(pattern)) }
+    val restored = remember(pattern, repository) {
+        runCatching { repository?.load(pattern) ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id) }
+    }
+    if (restored.isFailure) {
+        Text(stringResource(R.string.progress_load_error), modifier = modifier.padding(16.dp))
+        return
+    }
+    var state by remember(pattern, repository) { mutableStateOf(restored.getOrThrow()) }
+    val selectedColorId = state.selectedColorId
+    val progress = state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
     var removerMode by remember(pattern) { mutableStateOf(false) }
     val validationPolicy = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)
+    val saveErrorMessage = stringResource(R.string.progress_save_error)
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var savePending by remember(pattern, repository) { mutableStateOf(false) }
+
+    LaunchedEffect(repository, savePending) {
+        while (savePending && repository != null) {
+            delay(2_000)
+            try {
+                repository.save(state)
+                savePending = false
+            } catch (_: Exception) {
+                // Retry while the editor remains open.
+            }
+        }
+    }
+
+    fun updateState(updated: SavedProgress) {
+        val previous = state
+        state = updated
+        try {
+            repository?.saveIfChanged(previous, updated)
+            savePending = false
+        } catch (_: Exception) {
+            savePending = true
+            scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -102,17 +147,21 @@ internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
                 removerConfig = validationPolicy.removerConfig(),
                 onStrokeResult = { result ->
                     if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                        val current = state
                         val target = pattern.targetColorAt(result.position)
-                        if (!validationPolicy.isColorAccepted(selectedColorId, target?.id)) {
+                        if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
                             scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
                         } else {
-                            progress = progress.withStitch(result.position, result.connection, selectedColorId)
+                            val updated = current.progress.withStitch(result.position, result.connection, current.selectedColorId)
+                            if (updated !== current.progress) updateState(current.copy(progress = updated))
                         }
                     }
                 },
                 onRemovalResult = { result ->
                     if (result is RemovalResult.Removed) {
-                        progress = progress.removeConnection(result.position, result.connection, result.colorId)
+                        val current = state
+                        val updated = current.progress.removeConnection(result.position, result.connection, result.colorId)
+                        if (updated !== current.progress) updateState(current.copy(progress = updated))
                     }
                 },
             )
@@ -126,7 +175,7 @@ internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
             selectedColorId = selectedColorId,
             removerMode = removerMode,
             onSelect = {
-                selectedColorId = it
+                if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
                 removerMode = false
                 showColors = false
             },
