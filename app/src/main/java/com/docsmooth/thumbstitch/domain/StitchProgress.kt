@@ -99,4 +99,21 @@ class PatternProgress(
         val updated = if (progress == null) cells - position else cells + (position to progress)
         return PatternProgress(pattern, patternId, patternRevision, updated)
     }
+
+    /**
+     * Removes a single connection from a cell (thread ripper behavior).
+     * If this is the last connection, the cell is removed entirely.
+     * If colors don't match, no change occurs.
+     */
+    fun removeConnection(position: CellPosition, connection: StitchConnection, colorId: String): PatternProgress {
+        pattern.requireContains(position)
+        val existing = cells[position] ?: return this
+        if (existing.colorId != colorId) return this
+        val remaining = existing.connections - connection
+        return if (remaining.isEmpty()) {
+            withCell(position, null)
+        } else {
+            withCell(position, StitchCellProgress(existing.colorId, remaining))
+        }
+    }
 }
