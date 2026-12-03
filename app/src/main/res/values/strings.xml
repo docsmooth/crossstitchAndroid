@@ -7,4 +7,6 @@
     <string name="fabric_color">Fabric (not stitchable)</string>
     <string name="wrong_thread_color">Choose the matching thread color to stitch this cell.</string>
     <string name="selected_color">Selected</string>
+    <string name="stitch_remover_mode">Stitch Remover</string>
+    <string name="stitch_remover">Stitch Remover</string>
 </resources>

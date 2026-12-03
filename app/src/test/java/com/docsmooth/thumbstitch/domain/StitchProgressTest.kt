@@ -202,6 +202,49 @@ class StitchProgressTest {
     }
 
     @Test
+    fun removeConnectionDeletesCellWhenLastConnectionRemoved() {
+        val position = CellPosition(0, 1)
+        val progress = PatternProgress(pattern).withStitch(position, StitchConnection.SLASH, "1")
+        
+        assertTrue(progress.cells.containsKey(position))
+        val removed = progress.removeConnection(position, StitchConnection.SLASH, "1")
+        assertFalse(removed.cells.containsKey(position))
+        assertTrue(progress.cells.containsKey(position))
+    }
+
+    @Test
+    fun removeConnectionKeepsCellWhenConnectionRemainsAfterRemoval() {
+        val position = CellPosition(0, 1)
+        val progress = PatternProgress(pattern)
+            .withStitch(position, StitchConnection.SLASH, "1")
+            .withStitch(position, StitchConnection.BACKSLASH, "1")
+        
+        val removed = progress.removeConnection(position, StitchConnection.SLASH, "1")
+        assertTrue(removed.cells.containsKey(position))
+        assertEquals(setOf(StitchConnection.BACKSLASH), removed.cellAt(position)?.connections)
+        assertFalse(removed.isCellComplete(position))
+    }
+
+    @Test
+    fun removeConnectionIgnoresWrongColorMatch() {
+        val position = CellPosition(0, 1)
+        val progress = PatternProgress(pattern).withStitch(position, StitchConnection.SLASH, "1")
+        
+        val attempted = progress.removeConnection(position, StitchConnection.SLASH, "2")
+        assertEquals(progress, attempted)
+        assertTrue(attempted.cells.containsKey(position))
+    }
+
+    @Test
+    fun removeConnectionFromEmptyCellHasNoEffect() {
+        val position = CellPosition(0, 1)
+        val progress = PatternProgress(pattern)
+        
+        val attempted = progress.removeConnection(position, StitchConnection.SLASH, "1")
+        assertEquals(progress, attempted)
+    }
+
+    @Test
     fun largePatternKeepsProgressSparseAndUsesLastIntersection() {
         val width = 4096
         val height = 4096

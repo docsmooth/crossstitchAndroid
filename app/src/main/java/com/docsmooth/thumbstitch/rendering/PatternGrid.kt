@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import com.docsmooth.thumbstitch.domain.RemovalResult
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.input.StrokeSample
 import androidx.compose.ui.Modifier
@@ -30,6 +31,8 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchRecognizer
 import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
+import com.docsmooth.thumbstitch.domain.StitchRemover
+import com.docsmooth.thumbstitch.domain.StitchRemoverConfig
 
 val FabricColor = Color(0xFFF4EDE0)
 
@@ -38,8 +41,11 @@ fun PatternGrid(
     progress: PatternProgress,
     modifier: Modifier = Modifier,
     onStrokeResult: (StrokeRecognitionResult) -> Unit = {},
+    onRemovalResult: (RemovalResult) -> Unit = {},
     previewColor: Color = Color(0xFF3A3A3A),
     recognizerConfig: StitchRecognizerConfig = StitchRecognizerConfig(),
+    removerMode: Boolean = false,
+    removerConfig: StitchRemoverConfig = StitchRemoverConfig(),
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -47,9 +53,11 @@ fun PatternGrid(
     var preview by remember { mutableStateOf<StrokePreview?>(null) }
     var viewport by remember(pattern) { mutableStateOf(BoardViewport()) }
     val currentOnResult by rememberUpdatedState(onStrokeResult)
+    val currentOnRemovalResult by rememberUpdatedState(onRemovalResult)
+    val currentProgress by rememberUpdatedState(progress)
     val border = with(LocalDensity.current) { 48.dp.toPx() }
 
-    val inputModifier = Modifier.pointerInput(pattern, border) {
+    val inputModifier = Modifier.pointerInput(pattern, border, removerMode) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val width = size.width.toFloat()
@@ -58,13 +66,24 @@ fun PatternGrid(
             val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
             if (layout.cellSize <= 0f) return@awaitEachGesture
             viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
-            val controller = LiveStrokeController(
-                transform = viewport.transform(layout, pattern.width, pattern.height),
-                recognizer = StitchRecognizer(recognizerConfig),
-                config = recognizerConfig,
-                onPreviewChanged = { preview = it },
-                onResult = { currentOnResult(it) },
-            )
+            val controller = if (removerMode) {
+                LiveRemoverController(
+                    transform = viewport.transform(layout, pattern.width, pattern.height),
+                    remover = StitchRemover(removerConfig),
+                    config = removerConfig,
+                    progress = currentProgress,
+                    onPreviewChanged = { preview = it },
+                    onResult = { currentOnRemovalResult(it) },
+                )
+            } else {
+                LiveStrokeController(
+                    transform = viewport.transform(layout, pattern.width, pattern.height),
+                    recognizer = StitchRecognizer(recognizerConfig),
+                    config = recognizerConfig,
+                    onPreviewChanged = { preview = it },
+                    onResult = { currentOnResult(it) },
+                )
+            }
             controller.onStrokeStarted(StrokeSample(down.position.x, down.position.y, down.uptimeMillis))
             val primary = down.id
             var navigating = false
