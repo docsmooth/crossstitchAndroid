@@ -341,6 +341,19 @@ Persist:
 
 A simple local persistence implementation is sufficient initially. Prefer a repository interface so the first implementation can use DataStore or a small serialized representation without committing the domain model to a storage mechanism. Room is unnecessary until data relationships/querying justify it.
 
+The local progress repository stores one atomic app-private JSON file per pattern
+ID and revision, with the SHA-256 of the UTF-8 ID and the revision in the
+filename. Save schema version 1 contains `schemaVersion`, `patternId`,
+`patternRevision`, nullable `selectedColorId` (null means fabric), and a sparse
+`cells` array. Each cell has zero-based `row` and `column`, `colorId`, and a
+nonempty `connections` array using the stable names `BACKSLASH`, `SLASH`, `TOP`,
+`BOTTOM`, `LEFT`, and `RIGHT`. Pattern revision and save schema version are
+independent. Unknown versions, invalid cells, or mismatched identities are
+rejected without overwriting the save; a different pattern revision has its own
+file. Changes to stitched connections or selected color are saved immediately,
+including the final leg completing one color in a row; partial rows are saved too.
+Viewport, transient strokes, and last-played time are not currently saved.
+
 Pattern definitions should initially ship as versioned app assets, preferably JSON with a documented schema.
 
 ## 13. Pattern asset format
