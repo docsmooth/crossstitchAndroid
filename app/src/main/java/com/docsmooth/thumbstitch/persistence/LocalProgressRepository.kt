@@ -1,6 +1,6 @@
 package com.docsmooth.thumbstitch.persistence
 
-import android.util.AtomicFile
+import androidx.core.util.AtomicFile
 import com.docsmooth.thumbstitch.domain.Pattern
 import java.io.File
 import java.security.MessageDigest

@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import com.docsmooth.thumbstitch.persistence.saveIfChanged
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun PatternScreen(modifier: Modifier = Modifier) {
@@ -88,13 +90,28 @@ internal fun PatternEditor(
     val saveErrorMessage = stringResource(R.string.progress_save_error)
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var savePending by remember(pattern, repository) { mutableStateOf(false) }
+
+    LaunchedEffect(repository, savePending) {
+        while (savePending && repository != null) {
+            delay(2_000)
+            try {
+                repository.save(state)
+                savePending = false
+            } catch (_: Exception) {
+                // Retry while the editor remains open.
+            }
+        }
+    }
 
     fun updateState(updated: SavedProgress) {
         val previous = state
         state = updated
         try {
             repository?.saveIfChanged(previous, updated)
+            savePending = false
         } catch (_: Exception) {
+            savePending = true
             scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
         }
     }
