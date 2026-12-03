@@ -64,7 +64,7 @@ internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
     var selectedColorId by remember(pattern) { mutableStateOf(colors.firstOrNull()?.id) }
     var progress by remember(pattern) { mutableStateOf(PatternProgress(pattern)) }
     var showColors by remember(pattern) { mutableStateOf(false) }
-    var validationPolicy by remember(pattern) { mutableStateOf(StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)) }
+    val validationPolicy = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)

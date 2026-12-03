@@ -33,6 +33,6 @@ class StitchValidationPolicy(val mode: StitchAcceptancePolicy = StitchAcceptance
 
     fun isColorAccepted(selectedColorId: String?, targetColorId: String?): Boolean = when (mode) {
         StitchAcceptancePolicy.STRICT_ASSIST -> selectedColorId == targetColorId
-        StitchAcceptancePolicy.FREEFORM -> selectedColorId != null
+        StitchAcceptancePolicy.FREEFORM -> true  // Accept any color (including null/fabric)
     }
 }
