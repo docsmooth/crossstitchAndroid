@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.PatternProgress
+import com.docsmooth.thumbstitch.domain.StitchRecognizer
+import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
 
 val FabricColor = Color(0xFFF4EDE0)
 
@@ -37,6 +39,7 @@ fun PatternGrid(
     modifier: Modifier = Modifier,
     onStrokeResult: (StrokeRecognitionResult) -> Unit = {},
     previewColor: Color = Color(0xFF3A3A3A),
+    recognizerConfig: StitchRecognizerConfig = StitchRecognizerConfig(),
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -57,6 +60,8 @@ fun PatternGrid(
             viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
             val controller = LiveStrokeController(
                 transform = viewport.transform(layout, pattern.width, pattern.height),
+                recognizer = StitchRecognizer(recognizerConfig),
+                config = recognizerConfig,
                 onPreviewChanged = { preview = it },
                 onResult = { currentOnResult(it) },
             )

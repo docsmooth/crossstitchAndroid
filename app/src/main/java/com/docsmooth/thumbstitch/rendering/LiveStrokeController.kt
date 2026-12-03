@@ -22,7 +22,7 @@ internal data class StrokePreview(val anchor: BoardPoint, val pointer: BoardPoin
 internal class LiveStrokeController(
     private val transform: BoardTransform,
     private val recognizer: StitchRecognizer = StitchRecognizer(),
-    private val anchorTolerance: Float = StitchRecognizerConfig.DEFAULT_CORNER_TOLERANCE,
+    private val config: StitchRecognizerConfig = StitchRecognizerConfig(),
     private val onPreviewChanged: (StrokePreview?) -> Unit,
     private val onResult: (StrokeRecognitionResult) -> Unit,
 ) : StrokeListener {
@@ -33,7 +33,7 @@ internal class LiveStrokeController(
         reset()
         val point = transform.screenToBoard(ScreenPoint(sample.x, sample.y))
         val snapped = BoardPoint(round(point.x), round(point.y))
-        if (hypot(point.x - snapped.x, point.y - snapped.y) > anchorTolerance) return
+        if (hypot(point.x - snapped.x, point.y - snapped.y) > config.snapDistance) return
         start = point
         anchor = snapped
         onPreviewChanged(StrokePreview(snapped, point))
