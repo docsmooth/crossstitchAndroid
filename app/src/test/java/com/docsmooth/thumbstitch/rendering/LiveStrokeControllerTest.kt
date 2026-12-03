@@ -1,7 +1,10 @@
 package com.docsmooth.thumbstitch.rendering
 
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
+import com.docsmooth.thumbstitch.domain.StitchRecognizer
+import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.domain.StrokeRejectionReason
 import com.docsmooth.thumbstitch.input.StrokeSample
@@ -97,6 +100,121 @@ class LiveStrokeControllerTest {
                 StrokeRecognitionResult.Accepted(CellPosition(1, 1), StitchConnection.SLASH),
             ),
             transformedResults,
+        )
+    }
+
+    @Test
+    fun freeformAcceptsSingleCellOrthogonalEdgesIncludingOuterBorders() {
+        val config = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig()
+        val freeformResults = mutableListOf<StrokeRecognitionResult>()
+        val freeform = LiveStrokeController(
+            transform,
+            recognizer = StitchRecognizer(config),
+            config = config,
+            onPreviewChanged = {},
+            onResult = { freeformResults += it },
+        )
+
+        // Top border (slightly outside top edge)
+        freeform.onStrokeStarted(s(0f, -1f))
+        freeform.onStrokeFinished(s(10f, -1f))
+        // Bottom border (exact outer bottom edge y == 30)
+        freeform.onStrokeStarted(s(0f, 30f))
+        freeform.onStrokeFinished(s(10f, 30f))
+        // Left border
+        freeform.onStrokeStarted(s(-1f, 10f))
+        freeform.onStrokeFinished(s(-1f, 20f))
+        // Right border (exact outer right edge x == 30)
+        freeform.onStrokeStarted(s(30f, 10f))
+        freeform.onStrokeFinished(s(30f, 20f))
+
+        assertEquals(
+            listOf(
+                StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.TOP),
+                StrokeRecognitionResult.Accepted(CellPosition(2, 0), StitchConnection.BOTTOM),
+                StrokeRecognitionResult.Accepted(CellPosition(1, 0), StitchConnection.LEFT),
+                StrokeRecognitionResult.Accepted(CellPosition(1, 2), StitchConnection.RIGHT),
+            ),
+            freeformResults,
+        )
+    }
+
+    @Test
+    fun freeformStepsMultiCellStraightAndNonCollinearStrokesAcrossCells() {
+        val config = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig()
+        val freeformResults = mutableListOf<StrokeRecognitionResult>()
+        val freeform = LiveStrokeController(
+            transform,
+            recognizer = StitchRecognizer(config),
+            config = config,
+            onPreviewChanged = {},
+            onResult = { freeformResults += it },
+        )
+
+        // 3-cell diagonal from (0,0) to (3,3)
+        freeform.onStrokeStarted(s(0f, 0f))
+        freeform.onStrokeFinished(s(30f, 30f))
+        assertEquals(
+            listOf(
+                StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.BACKSLASH),
+                StrokeRecognitionResult.Accepted(CellPosition(1, 1), StitchConnection.BACKSLASH),
+                StrokeRecognitionResult.Accepted(CellPosition(2, 2), StitchConnection.BACKSLASH),
+            ),
+            freeformResults,
+        )
+
+        freeformResults.clear()
+        // 3-cell horizontal along top border from (0,0) to (3,0)
+        freeform.onStrokeStarted(s(0f, 0f))
+        freeform.onStrokeFinished(s(30f, 0f))
+        assertEquals(
+            listOf(
+                StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.TOP),
+                StrokeRecognitionResult.Accepted(CellPosition(0, 1), StitchConnection.TOP),
+                StrokeRecognitionResult.Accepted(CellPosition(0, 2), StitchConnection.TOP),
+            ),
+            freeformResults,
+        )
+
+        freeformResults.clear()
+        // Non-collinear (0,0) -> (2,1) steps via diagonal + edge
+        freeform.onStrokeStarted(s(0f, 0f))
+        freeform.onStrokeFinished(s(20f, 10f))
+        assertEquals(2, freeformResults.size)
+        assertTrue(freeformResults.all { it is StrokeRecognitionResult.Accepted })
+        assertEquals(
+            StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.BACKSLASH),
+            freeformResults[0],
+        )
+        assertEquals(
+            StrokeRecognitionResult.Accepted(CellPosition(0, 1), StitchConnection.BOTTOM),
+            freeformResults[1],
+        )
+    }
+
+    @Test
+    fun strictAssistRejectsMultiCellAndOrthogonalStrokes() {
+        val config = StitchValidationPolicy(StitchAcceptancePolicy.STRICT_ASSIST).geometryConfig()
+        val strictResults = mutableListOf<StrokeRecognitionResult>()
+        val strict = LiveStrokeController(
+            transform,
+            recognizer = StitchRecognizer(config),
+            config = config,
+            onPreviewChanged = {},
+            onResult = { strictResults += it },
+        )
+
+        strict.onStrokeStarted(s(0f, 0f))
+        strict.onStrokeFinished(s(20f, 20f))
+        strict.onStrokeStarted(s(0f, 0f))
+        strict.onStrokeFinished(s(10f, 0f))
+
+        assertEquals(
+            listOf(
+                StrokeRecognitionResult.Rejected(StrokeRejectionReason.CROSSES_MULTIPLE_CELLS),
+                StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS),
+            ),
+            strictResults,
         )
     }
 }

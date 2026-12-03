@@ -213,6 +213,59 @@ class StitchProgressTest {
         assertEquals(GridIntersection(height, width), last.intersection(CellCorner.BOTTOM_RIGHT))
     }
 
+    @Test
+    fun adjacentEdgeMapsSharedBordersAndReturnsNullForDiagonalsAndOuterBorders() {
+        val progress = PatternProgress(pattern)
+        assertEquals(
+            CellPosition(0, 0) to StitchConnection.BOTTOM,
+            progress.adjacentEdge(CellPosition(1, 0), StitchConnection.TOP),
+        )
+        assertEquals(
+            CellPosition(1, 0) to StitchConnection.TOP,
+            progress.adjacentEdge(CellPosition(0, 0), StitchConnection.BOTTOM),
+        )
+        assertEquals(
+            CellPosition(0, 0) to StitchConnection.RIGHT,
+            progress.adjacentEdge(CellPosition(0, 1), StitchConnection.LEFT),
+        )
+        assertEquals(
+            CellPosition(0, 1) to StitchConnection.LEFT,
+            progress.adjacentEdge(CellPosition(0, 0), StitchConnection.RIGHT),
+        )
+        assertNull(progress.adjacentEdge(CellPosition(0, 0), StitchConnection.TOP))
+        assertNull(progress.adjacentEdge(CellPosition(1, 0), StitchConnection.BOTTOM))
+        assertNull(progress.adjacentEdge(CellPosition(0, 0), StitchConnection.LEFT))
+        assertNull(progress.adjacentEdge(CellPosition(0, 1), StitchConnection.RIGHT))
+        assertNull(progress.adjacentEdge(CellPosition(0, 0), StitchConnection.SLASH))
+        assertNull(progress.adjacentEdge(CellPosition(0, 0), StitchConnection.BACKSLASH))
+    }
+
+    @Test
+    fun withStitchOrEmptyAdjacentFallsBackOnlyToEmptyAdjacentCellOnColorConflict() {
+        val top = CellPosition(0, 0)
+        val bottom = CellPosition(1, 0)
+        val initial = PatternProgress(pattern).withStitch(top, StitchConnection.BACKSLASH, "1")
+
+        // Primary cell has color "1" and adjacent cell is empty -> commits "2" to bottom's TOP edge.
+        val fallenBack = initial.withStitchOrEmptyAdjacent(top, StitchConnection.BOTTOM, "2")
+        assertEquals(setOf(StitchConnection.BACKSLASH), fallenBack.cellAt(top)?.connections)
+        assertEquals("1", fallenBack.cellAt(top)?.colorId)
+        assertEquals(setOf(StitchConnection.TOP), fallenBack.cellAt(bottom)?.connections)
+        assertEquals("2", fallenBack.cellAt(bottom)?.colorId)
+
+        // When adjacent cell is NOT empty, no fallback occurs.
+        val bothOccupied = fallenBack.withStitchOrEmptyAdjacent(top, StitchConnection.BOTTOM, "2")
+        assertTrue(bothOccupied === fallenBack)
+
+        // When primary cell already has the same color and connection, it does not duplicate into empty neighbor.
+        val sameColor = PatternProgress(pattern).withStitch(top, StitchConnection.BOTTOM, "1")
+        assertTrue(sameColor === sameColor.withStitchOrEmptyAdjacent(top, StitchConnection.BOTTOM, "1"))
+
+        // When adjacent policy denies the fallback cell, no fallback occurs.
+        val policyDenied = initial.withStitchOrEmptyAdjacent(top, StitchConnection.BOTTOM, "2") { false }
+        assertTrue(policyDenied === initial)
+    }
+
     private fun assertInvalid(block: () -> Unit) {
         try {
             block()

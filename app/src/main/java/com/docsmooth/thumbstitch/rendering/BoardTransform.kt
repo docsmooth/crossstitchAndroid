@@ -14,8 +14,8 @@ internal data class LocatedCell(val position: CellPosition, val point: CellLocal
  */
 internal class BoardTransform(
     layout: BoardLayout,
-    private val columns: Int,
-    private val rows: Int,
+    val columns: Int,
+    val rows: Int,
     zoom: Float = 1f,
     panX: Float = 0f,
     panY: Float = 0f,
