@@ -47,6 +47,7 @@ fun PatternGrid(
     var preview by remember { mutableStateOf<StrokePreview?>(null) }
     var viewport by remember(pattern) { mutableStateOf(BoardViewport()) }
     val currentOnResult by rememberUpdatedState(onStrokeResult)
+    val currentRecognizerConfig by rememberUpdatedState(recognizerConfig)
     val border = with(LocalDensity.current) { 48.dp.toPx() }
 
     val inputModifier = Modifier.pointerInput(pattern, border) {
@@ -58,10 +59,11 @@ fun PatternGrid(
             val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
             if (layout.cellSize <= 0f) return@awaitEachGesture
             viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
+            val activeConfig = currentRecognizerConfig
             val controller = LiveStrokeController(
                 transform = viewport.transform(layout, pattern.width, pattern.height),
-                recognizer = StitchRecognizer(recognizerConfig),
-                config = recognizerConfig,
+                recognizer = StitchRecognizer(activeConfig),
+                config = activeConfig,
                 onPreviewChanged = { preview = it },
                 onResult = { currentOnResult(it) },
             )

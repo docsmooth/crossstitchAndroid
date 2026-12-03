@@ -1,7 +1,6 @@
 package com.docsmooth.thumbstitch.domain
 
 import kotlin.math.hypot
-import kotlin.math.sqrt
 
 data class NormalizedPoint(val x: Float, val y: Float)
 
@@ -75,15 +74,19 @@ class StitchRecognizer(
             return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER)
         }
 
-        val connection = diagonalFor(startCorner, endCorner)
-            ?: return StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS)
+        val connection = connectionFor(startCorner, endCorner)
+            ?: return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT)
 
         if (connection !in config.allowedConnections) {
             return StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS)
         }
 
         val traversal = hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble())
-        val minimumTraversal = sqrt(2.0) * config.minimumTraversal
+        val idealDistance = hypot(
+            (endCorner.columnOffset - startCorner.columnOffset).toDouble(),
+            (endCorner.rowOffset - startCorner.rowOffset).toDouble(),
+        )
+        val minimumTraversal = idealDistance * config.minimumTraversal
         if (traversal < minimumTraversal) {
             return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT)
         }
@@ -106,12 +109,20 @@ class StitchRecognizer(
             (point.y - corner.rowOffset).toDouble(),
         ) <= config.cornerTolerance
 
-    private fun diagonalFor(start: CellCorner, end: CellCorner): StitchConnection? =
+    private fun connectionFor(start: CellCorner, end: CellCorner): StitchConnection? =
         when {
             (start == CellCorner.TOP_LEFT && end == CellCorner.BOTTOM_RIGHT) ||
                 (start == CellCorner.BOTTOM_RIGHT && end == CellCorner.TOP_LEFT) -> StitchConnection.BACKSLASH
             (start == CellCorner.BOTTOM_LEFT && end == CellCorner.TOP_RIGHT) ||
                 (start == CellCorner.TOP_RIGHT && end == CellCorner.BOTTOM_LEFT) -> StitchConnection.SLASH
+            (start == CellCorner.TOP_LEFT && end == CellCorner.TOP_RIGHT) ||
+                (start == CellCorner.TOP_RIGHT && end == CellCorner.TOP_LEFT) -> StitchConnection.TOP
+            (start == CellCorner.BOTTOM_LEFT && end == CellCorner.BOTTOM_RIGHT) ||
+                (start == CellCorner.BOTTOM_RIGHT && end == CellCorner.BOTTOM_LEFT) -> StitchConnection.BOTTOM
+            (start == CellCorner.TOP_LEFT && end == CellCorner.BOTTOM_LEFT) ||
+                (start == CellCorner.BOTTOM_LEFT && end == CellCorner.TOP_LEFT) -> StitchConnection.LEFT
+            (start == CellCorner.TOP_RIGHT && end == CellCorner.BOTTOM_RIGHT) ||
+                (start == CellCorner.BOTTOM_RIGHT && end == CellCorner.TOP_RIGHT) -> StitchConnection.RIGHT
             else -> null
         }
 }

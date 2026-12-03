@@ -101,6 +101,44 @@ class PatternProgress(
     }
 
     /**
+     * Returns the adjacent cell and corresponding shared-edge connection for [connection],
+     * or null for diagonals and outer board borders.
+     */
+    fun adjacentEdge(position: CellPosition, connection: StitchConnection): Pair<CellPosition, StitchConnection>? {
+        pattern.requireContains(position)
+        return when (connection) {
+            StitchConnection.TOP ->
+                if (position.row > 0) CellPosition(position.row - 1, position.column) to StitchConnection.BOTTOM else null
+            StitchConnection.BOTTOM ->
+                if (position.row + 1 < pattern.height) CellPosition(position.row + 1, position.column) to StitchConnection.TOP else null
+            StitchConnection.LEFT ->
+                if (position.column > 0) CellPosition(position.row, position.column - 1) to StitchConnection.RIGHT else null
+            StitchConnection.RIGHT ->
+                if (position.column + 1 < pattern.width) CellPosition(position.row, position.column + 1) to StitchConnection.LEFT else null
+            StitchConnection.BACKSLASH, StitchConnection.SLASH -> null
+        }
+    }
+
+    /**
+     * Records [connection] in [position] with [colorId], or if [position] already holds a different
+     * color, falls back to the empty adjacent cell sharing that edge when [canAcceptCell] permits.
+     */
+    fun withStitchOrEmptyAdjacent(
+        position: CellPosition,
+        connection: StitchConnection,
+        colorId: String?,
+        canAcceptCell: (CellPosition) -> Boolean = { true },
+    ): PatternProgress {
+        val primary = withStitch(position, connection, colorId)
+        if (primary !== this || colorId == null) return primary
+        val existing = cells[position] ?: return primary
+        if (existing.colorId == colorId) return primary
+        val (adjacentPos, adjacentConnection) = adjacentEdge(position, connection) ?: return primary
+        if (cellAt(adjacentPos) != null || !canAcceptCell(adjacentPos)) return primary
+        return withStitch(adjacentPos, adjacentConnection, colorId)
+    }
+
+    /**
      * Removes a single connection from a cell (thread ripper behavior).
      * If this is the last connection, the cell is removed entirely.
      * If colors don't match, no change occurs.
