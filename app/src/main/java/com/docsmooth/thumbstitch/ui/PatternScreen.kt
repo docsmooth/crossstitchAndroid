@@ -41,6 +41,7 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
+import com.docsmooth.thumbstitch.domain.RemovalResult
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
@@ -83,6 +84,7 @@ internal fun PatternEditor(
     val selectedColorId = state.selectedColorId
     val progress = state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
+    var removerMode by remember(pattern) { mutableStateOf(false) }
     val validationPolicy = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
@@ -125,19 +127,26 @@ internal fun PatternEditor(
                 onClick = { showColors = true },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
-                Text(
-                    stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+                if (removerMode) {
+                    Text("✂️", modifier = Modifier.padding(end = 4.dp))
+                    Text(stringResource(R.string.stitch_remover_mode))
+                } else {
+                    ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
+                    Text(
+                        stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
             }
             PatternGrid(
                 progress = progress,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
                 recognizerConfig = validationPolicy.geometryConfig(),
+                removerMode = removerMode,
+                removerConfig = validationPolicy.removerConfig(),
                 onStrokeResult = { result ->
-                    if (result is StrokeRecognitionResult.Accepted) {
+                    if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                         val current = state
                         val target = pattern.targetColorAt(result.position)
                         if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
@@ -157,6 +166,13 @@ internal fun PatternEditor(
                         }
                     }
                 },
+                onRemovalResult = { result ->
+                    if (result is RemovalResult.Removed) {
+                        val current = state
+                        val updated = current.progress.removeConnection(result.position, result.connection, result.colorId)
+                        if (updated !== current.progress) updateState(current.copy(progress = updated))
+                    }
+                },
             )
         }
     }
@@ -166,8 +182,14 @@ internal fun PatternEditor(
             colors = colors,
             showFabric = 0 in usedIndices,
             selectedColorId = selectedColorId,
+            removerMode = removerMode,
             onSelect = {
                 if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
+                removerMode = false
+                showColors = false
+            },
+            onRemoverToggle = {
+                removerMode = !removerMode
                 showColors = false
             },
             onDismiss = { showColors = false },
@@ -181,7 +203,9 @@ private fun ColorDrawer(
     colors: List<PatternColor>,
     showFabric: Boolean,
     selectedColorId: String?,
+    removerMode: Boolean,
     onSelect: (String?) -> Unit,
+    onRemoverToggle: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -195,7 +219,7 @@ private fun ColorDrawer(
                     ColorOption(
                         name = stringResource(R.string.fabric_color),
                         color = FabricColor,
-                        selected = selectedColorId == null,
+                        selected = selectedColorId == null && !removerMode,
                         onClick = { onSelect(null) },
                     )
                 }
@@ -204,8 +228,14 @@ private fun ColorDrawer(
                 ColorOption(
                     name = color.name,
                     color = Color(color.argb),
-                    selected = selectedColorId == color.id,
+                    selected = selectedColorId == color.id && !removerMode,
                     onClick = { onSelect(color.id) },
+                )
+            }
+            item(key = "remover") {
+                RemoverOption(
+                    selected = removerMode,
+                    onClick = onRemoverToggle,
                 )
             }
         }
@@ -224,6 +254,29 @@ private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: 
     ) {
         ThreadColorSwatch(color)
         Text(name, Modifier.weight(1f))
+        if (selected) Text(stringResource(R.string.selected_color))
+    }
+}
+
+@Composable
+private fun RemoverOption(selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(
+            Modifier.size(32.dp)
+                .background(Color.LightGray, CircleShape)
+                .border(1.dp, Color.DarkGray, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (selected) "✂️" else "🚫", modifier = Modifier.padding(0.dp))
+        }
+        Text(stringResource(R.string.stitch_remover), Modifier.weight(1f))
         if (selected) Text(stringResource(R.string.selected_color))
     }
 }

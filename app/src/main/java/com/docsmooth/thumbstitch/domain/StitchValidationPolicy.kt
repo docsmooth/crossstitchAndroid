@@ -31,6 +31,21 @@ class StitchValidationPolicy(val mode: StitchAcceptancePolicy = StitchAcceptance
         )
     }
 
+    fun removerConfig(): StitchRemoverConfig = when (mode) {
+        StitchAcceptancePolicy.STRICT_ASSIST -> StitchRemoverConfig(
+            perpAngleTolerance = 45f,
+            minimumTraversal = 0.70f,
+            removeOnePerStroke = true,
+            protectCompletedCells = true,
+        )
+        StitchAcceptancePolicy.FREEFORM -> StitchRemoverConfig(
+            perpAngleTolerance = 45f,
+            minimumTraversal = 0.50f,
+            removeOnePerStroke = true,
+            protectCompletedCells = true,
+        )
+    }
+
     fun isColorAccepted(selectedColorId: String?, targetColorId: String?): Boolean = when (mode) {
         StitchAcceptancePolicy.STRICT_ASSIST -> selectedColorId == targetColorId
         StitchAcceptancePolicy.FREEFORM -> true  // Accept any color (including null/fabric)
