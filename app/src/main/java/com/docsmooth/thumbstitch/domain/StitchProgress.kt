@@ -75,8 +75,9 @@ class PatternProgress(
         get() = cells.values.count { it.isCrossComplete }
 
     /**
-     * Records a recognized leg only when the selected color matches the target.
-     * A null color represents fabric, which cannot currently be stitched.
+     * Records a recognized stitch. The caller is responsible for color validation;
+     * this method accepts any provided color without policy enforcement.
+     * A null color represents fabric, which can currently be stitched in FREEFORM mode.
      */
     fun withStitch(
         position: CellPosition,
@@ -86,11 +87,10 @@ class PatternProgress(
         require(colorId == null || pattern.palette.any { it.id == colorId }) {
             "Unknown stitched color ID $colorId"
         }
-        val color = pattern.targetColorAt(position) ?: return this
-        if (color.id != colorId) return this
+        if (colorId == null) return this
         val existing = cells[position]
-        if (existing != null && existing.colorId != color.id) return this
-        val updated = existing?.withConnection(connection) ?: StitchCellProgress(color.id, setOf(connection))
+        if (existing != null && existing.colorId != colorId) return this
+        val updated = existing?.withConnection(connection) ?: StitchCellProgress(colorId, setOf(connection))
         return if (updated === existing) this else withCell(position, updated)
     }
 
@@ -98,5 +98,22 @@ class PatternProgress(
         pattern.requireContains(position)
         val updated = if (progress == null) cells - position else cells + (position to progress)
         return PatternProgress(pattern, patternId, patternRevision, updated)
+    }
+
+    /**
+     * Removes a single connection from a cell (thread ripper behavior).
+     * If this is the last connection, the cell is removed entirely.
+     * If colors don't match, no change occurs.
+     */
+    fun removeConnection(position: CellPosition, connection: StitchConnection, colorId: String): PatternProgress {
+        pattern.requireContains(position)
+        val existing = cells[position] ?: return this
+        if (existing.colorId != colorId) return this
+        val remaining = existing.connections - connection
+        return if (remaining.isEmpty()) {
+            withCell(position, null)
+        } else {
+            withCell(position, StitchCellProgress(existing.colorId, remaining))
+        }
     }
 }

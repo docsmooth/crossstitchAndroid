@@ -42,15 +42,24 @@ class StitchProgressTest {
     }
 
     @Test
-    fun selectedColorMustMatchTargetAndExistingThread() {
+    fun selectedColorCanBeDifferentFromTarget() {
         val red = CellPosition(0, 1)
         val empty = CellPosition(0, 0)
         val progress = PatternProgress(pattern)
-        assertTrue(progress === progress.withStitch(red, StitchConnection.SLASH, "2"))
-        assertTrue(progress === progress.withStitch(red, StitchConnection.SLASH, null))
-        assertTrue(progress === progress.withStitch(empty, StitchConnection.SLASH, "1"))
+        
+        // Domain now accepts ANY color (policy enforcement is UI's job)
+        // Stitch with wrong color "2" (target is "1")
+        val wrongColor = progress.withStitch(red, StitchConnection.SLASH, "2")
+        assertEquals("2", wrongColor.cellAt(red)?.colorId)
+        
+        // Stitch with null/fabric color
+        val fabric = progress.withStitch(red, StitchConnection.SLASH, null)
+        assertTrue(progress === fabric)  // null doesn't place (domain rejects it)
+        
+        // Invalid color still fails (not in palette)
         assertInvalid { progress.withStitch(red, StitchConnection.SLASH, "missing") }
 
+        // Once a cell has a color, can't stitch a different color on the same cell
         val firstLeg = progress.withStitch(red, StitchConnection.SLASH, "1")
         assertEquals("1", firstLeg.cellAt(red)?.colorId)
         assertTrue(firstLeg === firstLeg.withStitch(red, StitchConnection.BACKSLASH, "2"))

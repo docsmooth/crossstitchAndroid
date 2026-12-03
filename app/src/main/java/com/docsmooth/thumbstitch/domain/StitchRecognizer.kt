@@ -33,15 +33,23 @@ enum class StrokeRejectionReason {
 data class StitchRecognizerConfig(
     val cornerTolerance: Float = DEFAULT_CORNER_TOLERANCE,
     val minimumTraversal: Float = DEFAULT_MINIMUM_TRAVERSAL,
+    val snapDistance: Float = DEFAULT_SNAP_DISTANCE,
+    val allowMultipleCells: Boolean = DEFAULT_ALLOW_MULTIPLE_CELLS,
+    val allowedConnections: Set<StitchConnection> = DEFAULT_ALLOWED_CONNECTIONS,
 ) {
     init {
         require(cornerTolerance.isFinite() && cornerTolerance in 0f..0.5f)
         require(minimumTraversal.isFinite() && minimumTraversal in 0f..1f)
+        require(snapDistance.isFinite() && snapDistance in 0f..0.5f)
+        require(allowedConnections.isNotEmpty())
     }
 
     companion object {
         const val DEFAULT_CORNER_TOLERANCE = 0.30f
         const val DEFAULT_MINIMUM_TRAVERSAL = 0.70f
+        const val DEFAULT_SNAP_DISTANCE = 0.30f
+        const val DEFAULT_ALLOW_MULTIPLE_CELLS = false
+        val DEFAULT_ALLOWED_CONNECTIONS = setOf(StitchConnection.SLASH, StitchConnection.BACKSLASH)
     }
 }
 
@@ -50,7 +58,7 @@ class StitchRecognizer(
 ) {
     fun recognize(candidate: StrokeCandidate): StrokeRecognitionResult {
         if (candidate.cancelled) return StrokeRecognitionResult.Cancelled
-        if (candidate.crossesMultipleCells) {
+        if (!config.allowMultipleCells && candidate.crossesMultipleCells) {
             return StrokeRecognitionResult.Rejected(StrokeRejectionReason.CROSSES_MULTIPLE_CELLS)
         }
         if (candidate.points.size < 2) {
@@ -69,6 +77,10 @@ class StitchRecognizer(
 
         val connection = diagonalFor(startCorner, endCorner)
             ?: return StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS)
+
+        if (connection !in config.allowedConnections) {
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS)
+        }
 
         val traversal = hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble())
         val minimumTraversal = sqrt(2.0) * config.minimumTraversal

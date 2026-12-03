@@ -40,6 +40,8 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
+import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.rendering.FabricColor
@@ -62,6 +64,7 @@ internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
     var selectedColorId by remember(pattern) { mutableStateOf(colors.firstOrNull()?.id) }
     var progress by remember(pattern) { mutableStateOf(PatternProgress(pattern)) }
     var showColors by remember(pattern) { mutableStateOf(false) }
+    val validationPolicy = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)
@@ -87,10 +90,11 @@ internal fun PatternEditor(pattern: Pattern, modifier: Modifier = Modifier) {
                 progress = progress,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+                recognizerConfig = validationPolicy.geometryConfig(),
                 onStrokeResult = { result ->
                     if (result is StrokeRecognitionResult.Accepted) {
                         val target = pattern.targetColorAt(result.position)
-                        if (target == null || target.id != selectedColorId) {
+                        if (!validationPolicy.isColorAccepted(selectedColorId, target?.id)) {
                             scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
                         } else {
                             progress = progress.withStitch(result.position, result.connection, selectedColorId)
