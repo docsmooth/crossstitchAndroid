@@ -304,10 +304,12 @@ data class BoardViewport(
 
 Current constraints:
 
-- Minimum zoom: full pattern approximately fits screen
+- Minimum zoom: full pattern fits with a 48 dp empty viewport border (reduced
+  for very small viewports)
 - Maximum zoom: 8x fit scale
-- Pan is bounded to keep the viewport covered by the board on each axis where
-  the board is larger; a smaller board is centered on that axis
+- Pan allows every board edge to be moved at least the border distance from the
+  viewport edge; a board that fits within the bordered area is centered on that axis.
+  The border is outside the pattern and contains no cells
 - Transition from one-finger stitching to multi-touch navigation cancels the stitch candidate
 - Navigation owns the gesture until all fingers lift; rotation is not applied
 - Pinch zoom is centered on the fingers, subject to the zoom and pan bounds

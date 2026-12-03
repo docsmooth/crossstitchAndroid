@@ -38,7 +38,7 @@ class PatternGridGestureTest {
         val board = rule.onNodeWithTag("board")
         val size = board.fetchSemanticsNode().size
         val center = Offset(size.width / 2f, size.height / 2f)
-        val padding = with(rule.density) { 16.dp.toPx() }
+        val padding = with(rule.density) { 48.dp.toPx() }
         val cell = (size.width - 2f * padding) / 20f
 
         board.performTouchInput {

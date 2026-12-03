@@ -44,16 +44,17 @@ fun PatternGrid(
     var preview by remember { mutableStateOf<StrokePreview?>(null) }
     var viewport by remember(pattern) { mutableStateOf(BoardViewport()) }
     val currentOnResult by rememberUpdatedState(onStrokeResult)
-    val padding = with(LocalDensity.current) { 16.dp.toPx() }
+    val border = with(LocalDensity.current) { 48.dp.toPx() }
 
-    val inputModifier = Modifier.pointerInput(pattern, padding) {
+    val inputModifier = Modifier.pointerInput(pattern, border) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val width = size.width.toFloat()
             val height = size.height.toFloat()
+            val padding = minOf(border, width / 4f, height / 4f)
             val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
             if (layout.cellSize <= 0f) return@awaitEachGesture
-            viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height)
+            viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
             val controller = LiveStrokeController(
                 transform = viewport.transform(layout, pattern.width, pattern.height),
                 onPreviewChanged = { preview = it },
@@ -75,7 +76,7 @@ fun PatternGrid(
                             val centroid = event.calculateCentroid(useCurrent = false)
                             val pan = event.calculatePan()
                             viewport = viewport.navigate(
-                                layout, pattern.width, pattern.height, width, height,
+                                layout, pattern.width, pattern.height, width, height, padding,
                                 ScreenPoint(centroid.x, centroid.y),
                                 ScreenPoint(pan.x, pan.y),
                                 event.calculateZoom(),
@@ -104,9 +105,10 @@ fun PatternGrid(
     }
 
     Canvas(modifier = modifier.clipToBounds().then(inputModifier).semantics { contentDescription = description }) {
-        val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, 16.dp.toPx())
+        val padding = minOf(border, size.width / 4f, size.height / 4f)
+        val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, padding)
         if (layout.cellSize <= 0f) return@Canvas
-        val currentViewport = viewport.bounded(layout, pattern.width, pattern.height, size.width, size.height)
+        val currentViewport = viewport.bounded(layout, pattern.width, pattern.height, size.width, size.height, padding)
         val cell = layout.cellSize * currentViewport.zoom
         val transform = currentViewport.transform(layout, pattern.width, pattern.height)
         fun screenPoint(x: Int, y: Int): Offset {
