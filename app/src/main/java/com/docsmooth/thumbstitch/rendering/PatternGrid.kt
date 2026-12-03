@@ -55,6 +55,8 @@ fun PatternGrid(
     val currentOnResult by rememberUpdatedState(onStrokeResult)
     val currentOnRemovalResult by rememberUpdatedState(onRemovalResult)
     val currentProgress by rememberUpdatedState(progress)
+    val currentRecognizerConfig by rememberUpdatedState(recognizerConfig)
+    val currentRemoverConfig by rememberUpdatedState(removerConfig)
     val border = with(LocalDensity.current) { 48.dp.toPx() }
 
     val inputModifier = Modifier.pointerInput(pattern, border, removerMode) {
@@ -67,19 +69,21 @@ fun PatternGrid(
             if (layout.cellSize <= 0f) return@awaitEachGesture
             viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
             val controller = if (removerMode) {
+                val activeConfig = currentRemoverConfig
                 LiveRemoverController(
                     transform = viewport.transform(layout, pattern.width, pattern.height),
-                    remover = StitchRemover(removerConfig),
-                    config = removerConfig,
+                    remover = StitchRemover(activeConfig),
+                    config = activeConfig,
                     progress = currentProgress,
                     onPreviewChanged = { preview = it },
                     onResult = { currentOnRemovalResult(it) },
                 )
             } else {
+                val activeConfig = currentRecognizerConfig
                 LiveStrokeController(
                     transform = viewport.transform(layout, pattern.width, pattern.height),
-                    recognizer = StitchRecognizer(recognizerConfig),
-                    config = recognizerConfig,
+                    recognizer = StitchRecognizer(activeConfig),
+                    config = activeConfig,
                     onPreviewChanged = { preview = it },
                     onResult = { currentOnResult(it) },
                 )

@@ -185,6 +185,50 @@ class StitchRecognizerTest {
         }
     }
 
+    @Test
+    fun recognizesOrthogonalEdgesInBothDirectionsWhenAllowedByPolicy() {
+        val freeform = StitchRecognizer(StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig())
+        val cases = listOf(
+            points(0f, 0f, 1f, 0f) to StitchConnection.TOP,
+            points(1f, 0f, 0f, 0f) to StitchConnection.TOP,
+            points(0f, 1f, 1f, 1f) to StitchConnection.BOTTOM,
+            points(1f, 1f, 0f, 1f) to StitchConnection.BOTTOM,
+            points(0f, 0f, 0f, 1f) to StitchConnection.LEFT,
+            points(0f, 1f, 0f, 0f) to StitchConnection.LEFT,
+            points(1f, 0f, 1f, 1f) to StitchConnection.RIGHT,
+            points(1f, 1f, 1f, 0f) to StitchConnection.RIGHT,
+        )
+
+        for ((stroke, connection) in cases) {
+            assertEquals(
+                StrokeRecognitionResult.Accepted(position, connection),
+                freeform.recognize(StrokeCandidate(position, stroke)),
+            )
+        }
+    }
+
+    @Test
+    fun orthogonalEdgeTraversalScalesAgainstEdgeLengthNotDiagonalLength() {
+        val freeform = StitchRecognizer(StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig())
+        assertEquals(
+            StrokeRecognitionResult.Accepted(position, StitchConnection.TOP),
+            freeform.recognize(StrokeCandidate(position, points(0.2f, 0f, 0.8f, 0f))),
+        )
+        assertEquals(
+            StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT),
+            freeform.recognize(StrokeCandidate(position, points(0.2f, 0f, 0.6f, 0f))),
+        )
+    }
+
+    @Test
+    fun rejectsSameCornerStrokesAsTooShort() {
+        val freeform = StitchRecognizer(StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig())
+        assertEquals(
+            StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT),
+            freeform.recognize(StrokeCandidate(position, points(0.1f, 0.1f, 0.2f, 0.2f))),
+        )
+    }
+
     private fun assertAccepted(points: List<NormalizedPoint>, connection: StitchConnection) {
         assertEquals(
             StrokeRecognitionResult.Accepted(position, connection),

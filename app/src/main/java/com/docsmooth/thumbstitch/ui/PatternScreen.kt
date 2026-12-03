@@ -152,7 +152,16 @@ internal fun PatternEditor(
                         if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
                             scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
                         } else {
-                            val updated = current.progress.withStitch(result.position, result.connection, current.selectedColorId)
+                            val updated = current.progress.withStitchOrEmptyAdjacent(
+                                result.position,
+                                result.connection,
+                                current.selectedColorId,
+                            ) { adjacentPos ->
+                                validationPolicy.isColorAccepted(
+                                    current.selectedColorId,
+                                    pattern.targetColorAt(adjacentPos)?.id,
+                                )
+                            }
                             if (updated !== current.progress) updateState(current.copy(progress = updated))
                         }
                     }
