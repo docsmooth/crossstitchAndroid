@@ -127,17 +127,36 @@ Interaction Controller
   |-- live stroke preview
   |
   v
-Stitch Recognizer ---------> Viewport Controller
-  |                            |-- pan
-  |                            `-- zoom
+LiveStrokeController / BoardTransform
+  |-- snaps the live endpoint
+  |-- constructs a normalized StrokeCandidate
+  `-- invokes the recognizer
+  |
+  v
+StitchValidationPolicy (domain)
+  |-- StitchAcceptancePolicy: STRICT_ASSIST or FREEFORM
+  |-- geometryConfig() -> StitchRecognizerConfig
+  `-- isColorAccepted(selectedColor, targetColor)
+  |
+  v
+StitchRecognizer (domain)
+  |-- normalized points and policy config
+  |-- corner traversal and multi-cell rules
+  `-- StrokeRecognitionResult: Accepted / Rejected / Cancelled
+  |
+  v
+PatternScreen gameplay handling
+  |-- apply the color policy to an Accepted result
+  |-- STRICT_ASSIST rejects a wrong or missing color
+  `-- FREEFORM accepts palette colors regardless of target color
+  |
   v
 Game Domain
   |-- Pattern
-  |-- Grid / StitchCell
   |-- PatternColor
   |-- StitchConnection
-  |-- GameSession
-  |-- validation/rules
+  |-- PatternProgress / StitchCellProgress
+  `-- StitchValidationPolicy
   |
   +----------> Rendering
   |             |-- fabric/grid
@@ -621,8 +640,11 @@ recognizer rules; wrong-color policy is tracked in Milestone 3.
 - indication of current selection
 
 **Issue 18 - Define wrong-color policy and implement it**
-- Start with strict assist mode if no preference has yet been established.
-- Make policy separable/configurable.
+- Implement separate strict-assist and freeform acceptance modes.
+- Strict assist requires the selected palette color to match the target.
+- Freeform accepts any palette color, for on-device testing and experimentation.
+- Keep geometry configuration and color acceptance in domain-policy code,
+  while recognizer and progress-domain code remain independently testable.
 
 **Issue 19 - Add pinch zoom and two-finger pan**
 - navigation claims multi-touch gestures
