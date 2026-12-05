@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">ThumbStitch settings gear</title><desc id="desc">White settings gear centered in a ThumbStitch purple circular button.</desc>
+<circle cx="256" cy="256" r="224" fill="#6846a1"/>
+<path fill="#fffdf7" fill-rule="evenodd" d="M282 91l9 37a139 139 0 0 1 30 13l33-20 37 37-20 33a139 139 0 0 1 13 30l37 9v52l-37 9a139 139 0 0 1-13 30l20 33-37 37-33-20a139 139 0 0 1-30 13l-9 37h-52l-9-37a139 139 0 0 1-30-13l-33 20-37-37 20-33a139 139 0 0 1-13-30l-37-9v-52l37-9a139 139 0 0 1 13-30l-20-33 37-37 33 20a139 139 0 0 1 30-13l9-37h52zm-26 102a63 63 0 1 0 0 126 63 63 0 0 0 0-126zm0 28a35 35 0 1 1 0 70 35 35 0 0 1 0-70z"/>
+</svg>
