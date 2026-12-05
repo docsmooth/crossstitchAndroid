@@ -47,6 +47,8 @@ fun PatternGrid(
     recognizerConfig: StitchRecognizerConfig = StitchRecognizerConfig(),
     removerMode: Boolean = false,
     removerConfig: StitchRemoverConfig = StitchRemoverConfig(),
+    guideOpacity: Float = 0.22f,
+    gridVisible: Boolean = true,
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -152,7 +154,7 @@ fun PatternGrid(
                 if (index != 0) {
                     val color = colors.getValue(index.toString())
                     drawRect(
-                        color = color.copy(alpha = color.alpha * 0.22f),
+                        color = color.copy(alpha = color.alpha * guideOpacity.coerceIn(0f, 1f)),
                         topLeft = screenPoint(start, row),
                         size = Size(length * cell, cell),
                     )
@@ -160,7 +162,7 @@ fun PatternGrid(
             }
         }
 
-        if (cell >= 2f) {
+        if (gridVisible && cell >= 2f) {
             val gridColor = Color(0xFFBBAF9E)
             for (column in 0..pattern.width) {
                 drawLine(gridColor, screenPoint(column, 0), screenPoint(column, pattern.height), 0.5.dp.toPx())
@@ -169,7 +171,7 @@ fun PatternGrid(
                 drawLine(gridColor, screenPoint(0, row), screenPoint(pattern.width, row), 0.5.dp.toPx())
             }
         }
-        if (cell >= 6f) {
+        if (gridVisible && cell >= 6f) {
             val radius = minOf(1.5.dp.toPx(), cell * 0.1f)
             for (row in 0..pattern.height) {
                 for (column in 0..pattern.width) {

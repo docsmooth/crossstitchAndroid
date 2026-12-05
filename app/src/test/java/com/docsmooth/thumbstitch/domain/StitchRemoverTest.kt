@@ -91,6 +91,37 @@ class StitchRemoverTest {
     }
 
     @Test
+    fun removesAllCrossedStitchesWhenConfigured() {
+        val remover = StitchRemover(
+            StitchRemoverConfig(
+                removeOnePerStroke = false,
+                protectCompletedCells = false,
+            ),
+        )
+        val first = CellPosition(0, 0)
+        val second = CellPosition(0, 1)
+        val progress = PatternProgress(testPattern())
+            .withStitch(first, StitchConnection.BACKSLASH, "1")
+            .withStitch(second, StitchConnection.BACKSLASH, "1")
+
+        val result = remover.recognize(
+            start = BoardPoint(0f, 0.5f),
+            end = BoardPoint(2f, 0.5f),
+            progress = progress,
+        )
+
+        assertEquals(
+            RemovalResult.RemovedMultiple(
+                listOf(
+                    RemovalResult.Removed(first, StitchConnection.BACKSLASH, "1"),
+                    RemovalResult.Removed(second, StitchConnection.BACKSLASH, "1"),
+                ),
+            ),
+            result,
+        )
+    }
+
+    @Test
     fun removesStitchAdjacentToCompletedCell() {
         val posCompleted = CellPosition(0, 0)
         val posAdjacent = CellPosition(0, 1)

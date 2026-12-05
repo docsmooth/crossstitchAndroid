@@ -16,8 +16,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -42,7 +45,6 @@ import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.RemovalResult
-import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
@@ -84,8 +86,10 @@ internal fun PatternEditor(
     val selectedColorId = state.selectedColorId
     val progress = state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
+    var showQuickSettings by remember(pattern) { mutableStateOf(false) }
+    var quickSettings by remember(pattern) { mutableStateOf(QuickSettingsState()) }
     var removerMode by remember(pattern) { mutableStateOf(false) }
-    val validationPolicy = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM)
+    val validationPolicy = StitchValidationPolicy(quickSettings.acceptancePolicy)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)
@@ -123,18 +127,27 @@ internal fun PatternEditor(
         snackbarHost = { SnackbarHost(snackbarHost) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Button(
-                onClick = { showColors = true },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (removerMode) {
-                    Text("✂️", modifier = Modifier.padding(end = 4.dp))
-                    Text(stringResource(R.string.stitch_remover_mode))
-                } else {
-                    ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
-                    Text(
-                        stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
-                        modifier = Modifier.padding(start = 8.dp),
+                Button(onClick = { showColors = true }) {
+                    if (removerMode) {
+                        Text("✂️", modifier = Modifier.padding(end = 4.dp))
+                        Text(stringResource(R.string.stitch_remover_mode))
+                    } else {
+                        ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
+                        Text(
+                            stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+                IconButton(onClick = { showQuickSettings = true }) {
+                    Image(
+                        painter = painterResource(com.docsmooth.thumbstitch.R.drawable.thumbstitch_gear),
+                        contentDescription = stringResource(R.string.quick_settings_title),
                     )
                 }
             }
@@ -142,9 +155,11 @@ internal fun PatternEditor(
                 progress = progress,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                recognizerConfig = validationPolicy.geometryConfig(),
+                recognizerConfig = quickSettings.recognizerConfig(),
                 removerMode = removerMode,
-                removerConfig = validationPolicy.removerConfig(),
+                removerConfig = quickSettings.removerConfig(),
+                guideOpacity = quickSettings.guideOpacity,
+                gridVisible = quickSettings.gridVisible,
                 onStrokeResult = { result ->
                     if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                         val current = state
@@ -167,9 +182,16 @@ internal fun PatternEditor(
                     }
                 },
                 onRemovalResult = { result ->
-                    if (result is RemovalResult.Removed) {
+                    val removals = when (result) {
+                        is RemovalResult.Removed -> listOf(result)
+                        is RemovalResult.RemovedMultiple -> result.removals
+                        else -> emptyList()
+                    }
+                    if (removals.isNotEmpty()) {
                         val current = state
-                        val updated = current.progress.removeConnection(result.position, result.connection, result.colorId)
+                        val updated = removals.fold(current.progress) { progress, removal ->
+                            progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                        }
                         if (updated !== current.progress) updateState(current.copy(progress = updated))
                     }
                 },
@@ -193,6 +215,14 @@ internal fun PatternEditor(
                 showColors = false
             },
             onDismiss = { showColors = false },
+        )
+    }
+    if (showQuickSettings) {
+        QuickSettingsDrawer(
+            state = quickSettings,
+            onStateChange = { quickSettings = it },
+            onAllSettings = { showQuickSettings = false },
+            onDismiss = { showQuickSettings = false },
         )
     }
 }

@@ -307,6 +307,14 @@ occur. Fabric is not stitchable; a selected thread must match the target color.
 The thread drawer uses labeled swatches that can later be replaced with spool
 artwork. Saving is later work.
 
+The gameplay gear opens a reusable Quick settings bottom sheet. It exposes
+haptics, sound, guide opacity, and grid visibility, plus an All settings
+action for less-frequent preferences. Quick settings are held by the screen
+as UI state and passed into the board renderer; haptics and sound remain
+available settings until their runtime effects are implemented.
+The drawer's Advanced settings level contains remover traversal and angle
+tolerance controls plus the allowed stitch connection choices.
+
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
 ## 10. Viewport behavior
