@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
                     val context = LocalContext.current
                     val patterns = remember(context) {
                         val loader = BuiltInPatterns(context.assets)
-                        listOf(loader.loadSmallCow(), loader.loadHeart())
+                        listOf(loader.loadHeart(), loader.loadSmallCow(), loader.loadLargeCow())
                     }
                     val repository = remember(context) { LocalProgressRepository(context.filesDir) }
                     var selectedPattern by remember(patterns) { mutableStateOf(patterns.first()) }
