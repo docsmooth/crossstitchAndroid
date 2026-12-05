@@ -315,6 +315,11 @@ available settings until their runtime effects are implemented.
 The drawer's Advanced settings level contains remover traversal and angle
 tolerance controls plus the allowed stitch connection choices.
 
+The launch screen is a pattern hub. It offers Continue stitching, pattern
+selection from the built-in pattern loader, and explicit save/load actions
+through the local progress repository. Import and export are intentionally
+deferred.
+
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
 ## 10. Viewport behavior

@@ -34,4 +34,15 @@
     <string name="setting_value">%1$s: %2$s</string>
     <string name="advanced_settings">Advanced settings</string>
     <string name="back_to_settings">Back to settings</string>
+    <string name="back_to_main_screen">Back to main screen</string>
+    <string name="pattern_hub_title">Pattern hub</string>
+    <string name="pattern_hub_tagline">Pick a pattern. Make it yours.</string>
+    <string name="selected_pattern">Pattern: %1$s</string>
+    <string name="continue_stitching">Continue stitching</string>
+    <string name="continue_button">Continue</string>
+    <string name="choose_pattern">Choose a pattern</string>
+    <string name="save_progress">Save progress</string>
+    <string name="load_progress">Load progress</string>
+    <string name="settings">Settings</string>
+    <string name="status_preview_placeholder">Pattern status preview coming soon</string>
 </resources>
