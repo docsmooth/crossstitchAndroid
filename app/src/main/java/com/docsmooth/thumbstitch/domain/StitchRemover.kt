@@ -33,6 +33,8 @@ sealed interface RemovalResult {
         val colorId: String,
     ) : RemovalResult
 
+    data class RemovedMultiple(val removals: List<Removed>) : RemovalResult
+
     data class RemovedNone(val reason: RemovalRejectionReason) : RemovalResult
 
     data object Cancelled : RemovalResult
@@ -83,8 +85,14 @@ class StitchRemover(
 
         if (candidates.isNotEmpty()) {
             candidates.sortBy { it.t }
-            val chosen = candidates.first()
-            return RemovalResult.Removed(chosen.position, chosen.connection, chosen.colorId)
+            val removals = candidates.map { candidate ->
+                RemovalResult.Removed(candidate.position, candidate.connection, candidate.colorId)
+            }
+            return if (config.removeOnePerStroke || removals.size == 1) {
+                removals.first()
+            } else {
+                RemovalResult.RemovedMultiple(removals)
+            }
         }
 
         if (foundProtectedCompletedCell) {

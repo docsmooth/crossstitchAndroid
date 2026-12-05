@@ -11,4 +11,27 @@
     <string name="stitch_remover">Stitch Remover</string>
     <string name="progress_load_error">Could not load saved progress. Your save has not been changed.</string>
     <string name="progress_save_error">Could not save progress. Your latest changes may be lost.</string>
+    <string name="quick_settings_title">Quick settings</string>
+    <string name="quick_settings_audio_title">Feedback</string>
+    <string name="haptics_setting">Haptics</string>
+    <string name="sound_setting">Sound</string>
+    <string name="guide_opacity_setting">Guide opacity</string>
+    <string name="grid_visibility_setting">Show grid</string>
+    <string name="all_settings">All settings</string>
+    <string name="acceptance_policy_title">Gameplay policy</string>
+    <string name="strict_assist_policy">Strict assist</string>
+    <string name="freeform_policy">Freeform</string>
+    <string name="corner_tolerance_setting">Corner tolerance</string>
+    <string name="recognizer_traversal_setting">Minimum stitch traversal</string>
+    <string name="snap_distance_setting">Snap distance</string>
+    <string name="multiple_cells_setting">Allow multiple cells per stroke</string>
+    <string name="allowed_connections_title">Allowed stitch connections</string>
+    <string name="remover_settings_title">Stitch remover</string>
+    <string name="protect_completed_cells_setting">Protect completed cells</string>
+    <string name="remover_traversal_setting">Minimum remover traversal</string>
+    <string name="remove_one_per_stroke_setting">Remove one stitch per stroke</string>
+    <string name="remover_angle_setting">Perpendicular angle tolerance</string>
+    <string name="setting_value">%1$s: %2$s</string>
+    <string name="advanced_settings">Advanced settings</string>
+    <string name="back_to_settings">Back to settings</string>
 </resources>
