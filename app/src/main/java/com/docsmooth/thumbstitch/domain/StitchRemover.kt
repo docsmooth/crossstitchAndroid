@@ -1,13 +1,11 @@
 package com.docsmooth.thumbstitch.domain
 
-import kotlin.math.atan2
-import kotlin.math.hypot
-import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Config for stitch remover (thread ripper) behavior.
- * The remover only removes stitches it crosses perpendicularly.
+ * The remover removes stitches that its swipe line segment crosses.
  */
 data class StitchRemoverConfig(
     val perpAngleTolerance: Float = DEFAULT_PERP_ANGLE_TOLERANCE,
@@ -50,55 +48,139 @@ enum class RemovalRejectionReason {
 class StitchRemover(
     private val config: StitchRemoverConfig = StitchRemoverConfig(),
 ) {
+    fun recognize(
+        start: BoardPoint,
+        end: BoardPoint,
+        progress: PatternProgress,
+        cancelled: Boolean = false,
+    ): RemovalResult {
+        if (cancelled) return RemovalResult.Cancelled
+
+        val traversal = hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble()).toFloat()
+        if (traversal < config.minimumTraversal) {
+            return RemovalResult.RemovedNone(RemovalRejectionReason.TOO_SHORT)
+        }
+
+        val candidates = mutableListOf<RemovalCandidate>()
+        var foundProtectedCompletedCell = false
+
+        for ((position, cellStitch) in progress.cells) {
+            if (config.protectCompletedCells && cellStitch.isCrossComplete) {
+                if (cellStitchIntersects(start, end, position, cellStitch)) {
+                    foundProtectedCompletedCell = true
+                }
+                continue
+            }
+
+            for (connection in cellStitch.connections) {
+                val (p3, p4) = connectionSegment(position, connection)
+                val t = lineSegmentsIntersect(start, end, p3, p4)
+                if (t != null) {
+                    candidates.add(RemovalCandidate(position, connection, cellStitch.colorId, t))
+                }
+            }
+        }
+
+        if (candidates.isNotEmpty()) {
+            candidates.sortBy { it.t }
+            val chosen = candidates.first()
+            return RemovalResult.Removed(chosen.position, chosen.connection, chosen.colorId)
+        }
+
+        if (foundProtectedCompletedCell) {
+            return RemovalResult.RemovedNone(RemovalRejectionReason.COMPLETED_CELL_PROTECTED)
+        }
+
+        if (progress.cells.isEmpty()) {
+            return RemovalResult.RemovedNone(RemovalRejectionReason.NO_STITCH_AT_LOCATION)
+        }
+
+        return RemovalResult.RemovedNone(RemovalRejectionReason.NOT_CROSSING_DIAGONAL)
+    }
+
     fun recognize(candidate: StrokeCandidate, progress: PatternProgress): RemovalResult {
         if (candidate.cancelled) return RemovalResult.Cancelled
         if (candidate.points.size < 2) {
             return RemovalResult.RemovedNone(RemovalRejectionReason.TOO_SHORT)
         }
 
-        val start = candidate.points.first()
-        val end = candidate.points.last()
-        val strokeAngle = atan2((end.y - start.y).toDouble(), (end.x - start.x).toDouble())
-        val traversal = hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble())
-        if (traversal < config.minimumTraversal) {
-            return RemovalResult.RemovedNone(RemovalRejectionReason.TOO_SHORT)
-        }
+        val first = candidate.points.first()
+        val last = candidate.points.last()
+        val start = BoardPoint(candidate.position.column + first.x, candidate.position.row + first.y)
+        val end = BoardPoint(candidate.position.column + last.x, candidate.position.row + last.y)
+        return recognize(start, end, progress, candidate.cancelled)
+    }
 
-        val cellPosition = candidate.position
-        val cellStitch = progress.cellAt(cellPosition) 
-            ?: return RemovalResult.RemovedNone(RemovalRejectionReason.NO_STITCH_AT_LOCATION)
-
-        if (config.protectCompletedCells && cellStitch.isCrossComplete) {
-            return RemovalResult.RemovedNone(RemovalRejectionReason.COMPLETED_CELL_PROTECTED)
-        }
-
+    private fun cellStitchIntersects(
+        start: BoardPoint,
+        end: BoardPoint,
+        position: CellPosition,
+        cellStitch: StitchCellProgress,
+    ): Boolean {
         for (connection in cellStitch.connections) {
-            if (isPerpendicular(strokeAngle, connection)) {
-                return RemovalResult.Removed(cellPosition, connection, cellStitch.colorId)
+            val (p3, p4) = connectionSegment(position, connection)
+            if (lineSegmentsIntersect(start, end, p3, p4) != null) {
+                return true
             }
         }
-
-        return RemovalResult.RemovedNone(RemovalRejectionReason.NOT_CROSSING_DIAGONAL)
+        return false
     }
 
-    private fun isPerpendicular(strokeAngle: Double, connection: StitchConnection): Boolean {
-        val connectionAngle = when (connection) {
-            StitchConnection.BACKSLASH -> PI / 4
-            StitchConnection.SLASH -> -PI / 4
-            else -> return false
+    private fun connectionSegment(
+        position: CellPosition,
+        connection: StitchConnection,
+    ): Pair<BoardPoint, BoardPoint> {
+        val c = position.column.toFloat()
+        val r = position.row.toFloat()
+        return when (connection) {
+            StitchConnection.BACKSLASH -> BoardPoint(c, r) to BoardPoint(c + 1f, r + 1f)
+            StitchConnection.SLASH -> BoardPoint(c, r + 1f) to BoardPoint(c + 1f, r)
+            StitchConnection.TOP -> BoardPoint(c, r) to BoardPoint(c + 1f, r)
+            StitchConnection.BOTTOM -> BoardPoint(c, r + 1f) to BoardPoint(c + 1f, r + 1f)
+            StitchConnection.LEFT -> BoardPoint(c, r) to BoardPoint(c, r + 1f)
+            StitchConnection.RIGHT -> BoardPoint(c + 1f, r) to BoardPoint(c + 1f, r + 1f)
+        }
+    }
+
+    private fun lineSegmentsIntersect(
+        p1: BoardPoint,
+        p2: BoardPoint,
+        p3: BoardPoint,
+        p4: BoardPoint,
+    ): Float? {
+        val d = (p1.x - p2.x) * (p3.y - p4.y) - (p1.y - p2.y) * (p3.x - p4.x)
+        val eps = 1e-5f
+        if (abs(d) < eps) {
+            val cross = (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x)
+            if (abs(cross) < 0.1f) {
+                val minSx = minOf(p1.x, p2.x) - eps
+                val maxSx = maxOf(p1.x, p2.x) + eps
+                val minSy = minOf(p1.y, p2.y) - eps
+                val maxSy = maxOf(p1.y, p2.y) + eps
+                val minLx = minOf(p3.x, p4.x)
+                val maxLx = maxOf(p3.x, p4.x)
+                val minLy = minOf(p3.y, p4.y)
+                val maxLy = maxOf(p3.y, p4.y)
+                if (maxSx >= minLx && minSx <= maxLx && maxSy >= minLy && minSy <= maxLy) {
+                    return 0f
+                }
+            }
+            return null
         }
 
-        val angleDiff = angleDifference(strokeAngle, connectionAngle)
-        val toleranceRad = config.perpAngleTolerance * PI / 180f
-        return angleDiff <= toleranceRad
+        val t = ((p1.x - p3.x) * (p3.y - p4.y) - (p1.y - p3.y) * (p3.x - p4.x)) / d
+        val u = ((p1.x - p3.x) * (p1.y - p2.y) - (p1.y - p3.y) * (p1.x - p2.x)) / d
+
+        if (t in -eps..(1f + eps) && u in -eps..(1f + eps)) {
+            return t.coerceIn(0f, 1f)
+        }
+        return null
     }
 
-    private fun angleDifference(a: Double, b: Double): Double {
-        var diff = abs(a - b)
-        while (diff > PI) {
-            diff = 2 * PI - diff
-        }
-        diff = abs(diff - PI / 2)
-        return diff
-    }
+    private data class RemovalCandidate(
+        val position: CellPosition,
+        val connection: StitchConnection,
+        val colorId: String,
+        val t: Float,
+    )
 }
