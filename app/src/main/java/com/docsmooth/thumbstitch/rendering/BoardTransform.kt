@@ -1,10 +1,10 @@
 package com.docsmooth.thumbstitch.rendering
 
+import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.CellPosition
 import kotlin.math.round
 
 internal data class ScreenPoint(val x: Float, val y: Float)
-internal data class BoardPoint(val x: Float, val y: Float)
 internal data class CellLocalPoint(val x: Float, val y: Float)
 internal data class LocatedCell(val position: CellPosition, val point: CellLocalPoint)
 

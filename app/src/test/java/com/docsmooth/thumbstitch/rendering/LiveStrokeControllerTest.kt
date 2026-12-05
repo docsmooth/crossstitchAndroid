@@ -1,5 +1,6 @@
 package com.docsmooth.thumbstitch.rendering
 
+import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.CellPosition
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection

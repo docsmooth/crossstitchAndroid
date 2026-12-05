@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.RemovalResult
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.input.StrokeSample
@@ -73,7 +74,6 @@ fun PatternGrid(
                 LiveRemoverController(
                     transform = viewport.transform(layout, pattern.width, pattern.height),
                     remover = StitchRemover(activeConfig),
-                    config = activeConfig,
                     progress = currentProgress,
                     onPreviewChanged = { preview = it },
                     onResult = { currentOnRemovalResult(it) },
