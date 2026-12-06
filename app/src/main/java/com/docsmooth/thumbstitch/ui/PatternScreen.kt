@@ -58,11 +58,30 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
 @Composable
-fun PatternScreen(modifier: Modifier = Modifier) {
+fun PatternScreen(
+    modifier: Modifier = Modifier,
+    pattern: Pattern? = null,
+    repository: ProgressRepository? = null,
+    initialState: SavedProgress? = null,
+    onBackToMain: (SavedProgress) -> Unit = {},
+    quickSettingsState: QuickSettingsState? = null,
+    onQuickSettingsChange: ((QuickSettingsState) -> Unit)? = null,
+) {
     val context = LocalContext.current
-    val pattern = remember(context) { BuiltInPatterns(context.assets).loadSmallCow() }
-    val repository = remember(context) { LocalProgressRepository(context.filesDir) }
-    PatternEditor(pattern, modifier, repository)
+    val activePattern = pattern ?: remember(context) { BuiltInPatterns(context.assets).loadSmallCow() }
+    val activeRepository = repository ?: remember(context) { LocalProgressRepository(context.filesDir) }
+    var localQuickSettings by remember { mutableStateOf(QuickSettingsState()) }
+    val activeQuickSettings = quickSettingsState ?: localQuickSettings
+    val updateQuickSettings = onQuickSettingsChange ?: { localQuickSettings = it }
+    PatternEditor(
+        pattern = activePattern,
+        modifier = modifier,
+        repository = activeRepository,
+        initialState = initialState,
+        onBackToMain = onBackToMain,
+        quickSettings = activeQuickSettings,
+        onQuickSettingsChange = updateQuickSettings,
+    )
 }
 
 @Composable
@@ -70,13 +89,20 @@ internal fun PatternEditor(
     pattern: Pattern,
     modifier: Modifier = Modifier,
     repository: ProgressRepository? = null,
+    initialState: SavedProgress? = null,
+    onBackToMain: (SavedProgress) -> Unit = {},
+    quickSettings: QuickSettingsState = QuickSettingsState(),
+    onQuickSettingsChange: (QuickSettingsState) -> Unit = {},
 ) {
     val usedIndices = remember(pattern) { pattern.usedColorIndices() }
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
-    val restored = remember(pattern, repository) {
-        runCatching { repository?.load(pattern) ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id) }
+    val restored = remember(pattern, repository, initialState) {
+        runCatching {
+            initialState ?: repository?.load(pattern)
+            ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id)
+        }
     }
     if (restored.isFailure) {
         Text(stringResource(R.string.progress_load_error), modifier = modifier.padding(16.dp))
@@ -87,7 +113,6 @@ internal fun PatternEditor(
     val progress = state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
     var showQuickSettings by remember(pattern) { mutableStateOf(false) }
-    var quickSettings by remember(pattern) { mutableStateOf(QuickSettingsState()) }
     var removerMode by remember(pattern) { mutableStateOf(false) }
     val validationPolicy = StitchValidationPolicy(quickSettings.acceptancePolicy)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
@@ -118,6 +143,16 @@ internal fun PatternEditor(
             savePending = false
         } catch (_: Exception) {
             savePending = true
+            scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
+        }
+
+    }
+
+    fun leaveForMainScreen() {
+        try {
+            repository?.save(state)
+            onBackToMain(state)
+        } catch (_: Exception) {
             scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
         }
     }
@@ -220,8 +255,12 @@ internal fun PatternEditor(
     if (showQuickSettings) {
         QuickSettingsDrawer(
             state = quickSettings,
-            onStateChange = { quickSettings = it },
+            onStateChange = onQuickSettingsChange,
             onAllSettings = { showQuickSettings = false },
+            onBackToMain = {
+                showQuickSettings = false
+                leaveForMainScreen()
+            },
             onDismiss = { showQuickSettings = false },
         )
     }

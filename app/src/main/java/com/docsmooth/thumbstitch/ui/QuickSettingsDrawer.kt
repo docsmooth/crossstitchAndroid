@@ -77,6 +77,7 @@ fun QuickSettingsDrawer(
     state: QuickSettingsState,
     onStateChange: (QuickSettingsState) -> Unit,
     onAllSettings: () -> Unit = {},
+    onBackToMain: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,6 +104,7 @@ fun QuickSettingsDrawer(
                     onStateChange = onStateChange,
                     onAdvancedSettings = { showAdvancedSettings = true },
                     onAllSettings = onAllSettings,
+                    onBackToMain = onBackToMain,
                 )
             }
         }
@@ -115,6 +117,7 @@ private fun MainSettingsContent(
     onStateChange: (QuickSettingsState) -> Unit,
     onAdvancedSettings: () -> Unit,
     onAllSettings: () -> Unit,
+    onBackToMain: () -> Unit,
 ) {
     Text(stringResource(R.string.quick_settings_title), modifier = Modifier.padding(vertical = 8.dp))
     Text(stringResource(R.string.acceptance_policy_title))
@@ -193,6 +196,9 @@ private fun MainSettingsContent(
     }
     TextButton(onClick = onAllSettings) {
         Text(stringResource(R.string.all_settings))
+    }
+    TextButton(onClick = onBackToMain) {
+        Text(stringResource(R.string.back_to_main_screen))
     }
 }
 

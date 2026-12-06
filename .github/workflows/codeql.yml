@@ -33,8 +33,20 @@ jobs:
         with:
           languages: ${{ matrix.language }}
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+      - name: Set up Java
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build
+        if: matrix.language == 'java-kotlin'
+        run: ./gradlew --no-daemon assembleDebug
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v3
