@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.docsmooth.thumbstitch"
-    compileSdk = 35
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.docsmooth.thumbstitch"
