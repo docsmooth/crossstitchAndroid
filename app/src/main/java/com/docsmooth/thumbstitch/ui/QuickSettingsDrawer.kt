@@ -208,13 +208,15 @@ private fun MainSettingsContent(
         checked = state.soundEnabled,
         onCheckedChange = { onStateChange(state.copy(soundEnabled = it)) },
     )
-    SettingSlider(
-        label = stringResource(R.string.guide_opacity_setting),
-        value = state.guideOpacity,
-        displayValue = "${(state.guideOpacity * 100).toInt()}%",
-        range = 0f..1f,
-        onValueChange = { onStateChange(state.copy(guideOpacity = it)) },
-    )
+    if (state.gameplayMode == GameplayMode.FREEFORM) {
+        SettingSlider(
+            label = stringResource(R.string.guide_opacity_setting),
+            value = state.guideOpacity,
+            displayValue = "${(state.guideOpacity * 100).toInt()}%",
+            range = 0f..1f,
+            onValueChange = { onStateChange(state.copy(guideOpacity = it)) },
+        )
+    }
     QuickSettingSwitch(
         label = stringResource(R.string.grid_visibility_setting),
         checked = state.gridVisible,
