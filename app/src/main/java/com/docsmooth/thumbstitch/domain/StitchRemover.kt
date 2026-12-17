@@ -67,18 +67,21 @@ class StitchRemover(
         var foundProtectedCompletedCell = false
 
         for ((position, cellStitch) in progress.cells) {
-            if (config.protectCompletedCells && progress.isCellComplete(position)) {
-                if (cellStitchIntersects(start, end, position, cellStitch)) {
-                    foundProtectedCompletedCell = true
-                }
-                continue
-            }
+            val protectCompletedCross =
+                config.protectCompletedCells && progress.isCellComplete(position)
 
             for (connection in cellStitch.connections) {
                 val (p3, p4) = connectionSegment(position, connection)
                 val t = lineSegmentsIntersect(start, end, p3, p4)
                 if (t != null) {
-                    candidates.add(RemovalCandidate(position, connection, cellStitch.colorId, t))
+                    if (
+                        protectCompletedCross &&
+                        (connection == StitchConnection.BACKSLASH || connection == StitchConnection.SLASH)
+                    ) {
+                        foundProtectedCompletedCell = true
+                    } else {
+                        candidates.add(RemovalCandidate(position, connection, cellStitch.colorId, t))
+                    }
                 }
             }
         }
@@ -117,21 +120,6 @@ class StitchRemover(
         val start = BoardPoint(candidate.position.column + first.x, candidate.position.row + first.y)
         val end = BoardPoint(candidate.position.column + last.x, candidate.position.row + last.y)
         return recognize(start, end, progress, candidate.cancelled)
-    }
-
-    private fun cellStitchIntersects(
-        start: BoardPoint,
-        end: BoardPoint,
-        position: CellPosition,
-        cellStitch: StitchCellProgress,
-    ): Boolean {
-        for (connection in cellStitch.connections) {
-            val (p3, p4) = connectionSegment(position, connection)
-            if (lineSegmentsIntersect(start, end, p3, p4) != null) {
-                return true
-            }
-        }
-        return false
     }
 
     private fun connectionSegment(
