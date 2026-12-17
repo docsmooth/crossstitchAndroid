@@ -47,6 +47,8 @@ data class QuickSettingsState(
     val soundEnabled: Boolean = true,
     val guideOpacity: Float = 0.22f,
     val gridVisible: Boolean = true,
+    val gameplayMode: GameplayMode = GameplayMode.FREEFORM,
+    val splitScreenConfig: SplitScreenConfig = SplitScreenConfig(),
 ) {
     fun recognizerConfig(): StitchRecognizerConfig {
         val strictAssist = acceptancePolicy == StitchAcceptancePolicy.STRICT_ASSIST
@@ -120,6 +122,19 @@ private fun MainSettingsContent(
     onBackToMain: () -> Unit,
 ) {
     Text(stringResource(R.string.quick_settings_title), modifier = Modifier.padding(vertical = 8.dp))
+    
+    Text("Gameplay Mode", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    GameplayModeOption(
+        label = "Freeform",
+        selected = state.gameplayMode == GameplayMode.FREEFORM,
+        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
+    )
+    GameplayModeOption(
+        label = "Split-Screen with Emoji Key",
+        selected = state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
+        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
+    )
+    
     Text(stringResource(R.string.acceptance_policy_title))
     PolicyOption(
         label = stringResource(R.string.strict_assist_policy),
@@ -280,6 +295,21 @@ private fun SettingSlider(
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(stringResource(R.string.setting_value, label, displayValue))
         Slider(value = value, onValueChange = onValueChange, valueRange = range)
+    }
+}
+
+@Composable
+private fun GameplayModeOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.weight(1f))
     }
 }
 

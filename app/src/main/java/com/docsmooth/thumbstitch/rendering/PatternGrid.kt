@@ -49,6 +49,7 @@ fun PatternGrid(
     removerConfig: StitchRemoverConfig = StitchRemoverConfig(),
     guideOpacity: Float = 0.22f,
     gridVisible: Boolean = true,
+    readOnlyMode: Boolean = false,
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -134,7 +135,7 @@ fun PatternGrid(
         }
     }
 
-    Canvas(modifier = modifier.clipToBounds().then(inputModifier).semantics { contentDescription = description }) {
+    Canvas(modifier = modifier.clipToBounds().then(if (readOnlyMode) Modifier else inputModifier).semantics { contentDescription = description }) {
         val padding = minOf(border, size.width / 4f, size.height / 4f)
         val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, padding)
         if (layout.cellSize <= 0f) return@Canvas
@@ -194,16 +195,18 @@ fun PatternGrid(
             )
         }
 
-        preview?.let {
-            val from = transform.boardToScreen(it.anchor)
-            val to = transform.boardToScreen(it.pointer)
-            drawLine(
-                color = previewColor,
-                start = Offset(from.x, from.y),
-                end = Offset(to.x, to.y),
-                strokeWidth = (cell * 0.14f).coerceAtLeast(0.75f),
-                cap = StrokeCap.Round,
-            )
+        if (!readOnlyMode) {
+            preview?.let {
+                val from = transform.boardToScreen(it.anchor)
+                val to = transform.boardToScreen(it.pointer)
+                drawLine(
+                    color = previewColor,
+                    start = Offset(from.x, from.y),
+                    end = Offset(to.x, to.y),
+                    strokeWidth = (cell * 0.14f).coerceAtLeast(0.75f),
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
 }

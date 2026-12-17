@@ -186,51 +186,69 @@ internal fun PatternEditor(
                     )
                 }
             }
-            PatternGrid(
-                progress = progress,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                recognizerConfig = quickSettings.recognizerConfig(),
-                removerMode = removerMode,
-                removerConfig = quickSettings.removerConfig(),
-                guideOpacity = quickSettings.guideOpacity,
-                gridVisible = quickSettings.gridVisible,
-                onStrokeResult = { result ->
-                    if (!removerMode && result is StrokeRecognitionResult.Accepted) {
-                        val current = state
-                        val target = pattern.targetColorAt(result.position)
-                        if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
-                            scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
-                        } else {
-                            val updated = current.progress.withStitchOrEmptyAdjacent(
-                                result.position,
-                                result.connection,
-                                current.selectedColorId,
-                            ) { adjacentPos ->
-                                validationPolicy.isColorAccepted(
-                                    current.selectedColorId,
-                                    pattern.targetColorAt(adjacentPos)?.id,
-                                )
+            
+            // Route between gameplay modes
+            when (quickSettings.gameplayMode) {
+                GameplayMode.SPLIT_SCREEN_EMOJI_KEY -> {
+                    SplitScreenPatternEditor(
+                        pattern = pattern,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        repository = repository,
+                        initialState = initialState,
+                        onBackToMain = onBackToMain,
+                        quickSettings = quickSettings,
+                        onQuickSettingsChange = onQuickSettingsChange,
+                        splitScreenConfig = quickSettings.splitScreenConfig,
+                    )
+                }
+                GameplayMode.FREEFORM -> {
+                    PatternGrid(
+                        progress = progress,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+                        recognizerConfig = quickSettings.recognizerConfig(),
+                        removerMode = removerMode,
+                        removerConfig = quickSettings.removerConfig(),
+                        guideOpacity = quickSettings.guideOpacity,
+                        gridVisible = quickSettings.gridVisible,
+                        onStrokeResult = { result ->
+                            if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                                val current = state
+                                val target = pattern.targetColorAt(result.position)
+                                if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
+                                    scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
+                                } else {
+                                    val updated = current.progress.withStitchOrEmptyAdjacent(
+                                        result.position,
+                                        result.connection,
+                                        current.selectedColorId,
+                                    ) { adjacentPos ->
+                                        validationPolicy.isColorAccepted(
+                                            current.selectedColorId,
+                                            pattern.targetColorAt(adjacentPos)?.id,
+                                        )
+                                    }
+                                    if (updated !== current.progress) updateState(current.copy(progress = updated))
+                                }
                             }
-                            if (updated !== current.progress) updateState(current.copy(progress = updated))
-                        }
-                    }
-                },
-                onRemovalResult = { result ->
-                    val removals = when (result) {
-                        is RemovalResult.Removed -> listOf(result)
-                        is RemovalResult.RemovedMultiple -> result.removals
-                        else -> emptyList()
-                    }
-                    if (removals.isNotEmpty()) {
-                        val current = state
-                        val updated = removals.fold(current.progress) { progress, removal ->
-                            progress.removeConnection(removal.position, removal.connection, removal.colorId)
-                        }
-                        if (updated !== current.progress) updateState(current.copy(progress = updated))
-                    }
-                },
-            )
+                        },
+                        onRemovalResult = { result ->
+                            val removals = when (result) {
+                                is RemovalResult.Removed -> listOf(result)
+                                is RemovalResult.RemovedMultiple -> result.removals
+                                else -> emptyList()
+                            }
+                            if (removals.isNotEmpty()) {
+                                val current = state
+                                val updated = removals.fold(current.progress) { progress, removal ->
+                                    progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                                }
+                                if (updated !== current.progress) updateState(current.copy(progress = updated))
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 
