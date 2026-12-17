@@ -42,6 +42,7 @@ dependencies {
     implementation("androidx.ink:ink-brush:1.0.0")
     implementation("androidx.ink:ink-strokes:1.0.0")
     implementation("androidx.ink:ink-rendering:1.0.0")
+    implementation("androidx.compose.ui:ui-text-google-fonts:1.13.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
