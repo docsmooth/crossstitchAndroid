@@ -29,8 +29,8 @@ class StitchCellProgress(colorId: String, connections: Set<StitchConnection>) {
     val colorId: String = colorId
     val connections: Set<StitchConnection> = Collections.unmodifiableSet(connections.toSet())
 
-    /** True once both diagonal legs exist, regardless of the order they were stitched in. */
-    val isCrossComplete: Boolean
+    /** True when both diagonal legs are present, regardless of target-color correctness. */
+    val hasCross: Boolean
         get() = StitchConnection.BACKSLASH in this.connections && StitchConnection.SLASH in this.connections
 
     init {
@@ -69,10 +69,14 @@ class PatternProgress(
         return cells[position]
     }
 
-    fun isCellComplete(position: CellPosition): Boolean = cellAt(position)?.isCrossComplete == true
+    fun isCellComplete(position: CellPosition): Boolean {
+        val cell = cellAt(position) ?: return false
+        val targetColorId = pattern.targetColorAt(position)?.id ?: return false
+        return cell.hasCross && cell.colorId == targetColorId
+    }
 
     val completedCellCount: Int
-        get() = cells.values.count { it.isCrossComplete }
+        get() = cells.keys.count(::isCellComplete)
 
     /**
      * Records a recognized stitch. The caller is responsible for color validation;

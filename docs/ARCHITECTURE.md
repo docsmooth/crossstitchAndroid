@@ -59,9 +59,13 @@ Example sequence:
 5. Touch near the bottom-left corner.
 6. Drag toward the top-right corner.
 7. The app accepts and renders `/` over the first leg.
-8. The cell becomes complete and produces a subtle haptic tick.
+8. The cell is a geometric X; it counts as complete and produces a subtle
+   haptic tick only when its thread color matches the pattern target.
 
 The opposite drawing direction for either diagonal should also be valid.
+A geometric X and a completed cell are distinct: a wrong-color X and a stitch
+on an empty target are not completed cells. Completion currently requires the
+two target-color diagonals; pattern-defined non-X stitches are tracked in #97.
 
 ### 3.2 Forgiving, not sloppy
 
