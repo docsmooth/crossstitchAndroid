@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="com_google_android_gms_fonts_certs">
+        <item>@array/com_google_android_gms_fonts_certs_dev</item>
+        <item>@array/com_google_android_gms_fonts_certs_prod</item>
+    </array>
+    <string-array name="com_google_android_gms_fonts_certs_dev">
+        <item>MIIEqDCCApCgAwIBAgIEN0KDZjANBgkqhkiG9w0BAQUFADCBvDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCkNhbGlmb3JuaWExFjAUBgNVBAcTDU1vdW50YWluIFZpZXcxEzARBgNVBAoTCkdvb2dsZSBJbmMxDjAMBgNVBAsTBUFwaVMxETAPBgNVBAMTCFBsYXlzdHJlMRIwEAYJKoZIhvcNAQkBFgphcGlAZ29vZ2xlLmNvbTAeFw0wODA0MTgxNTQ3MDNaFw0zMDA0MTgxNTQ3MDNaMIG8MQswCQYDVQQGEwJVUzETMBEGA1UECBMKQ2FsaWZvcm5pYTEWMBQGA1UEBxMNTW91bnRhaW4gVmlldzETMBEGA1UEChMKR29vZ2xlIEluYzEOMAwGA1UECxMFQXBpUzERMA8GA1UEAxMIUGxheXN0cmUxEjAQBgkqhkiG9w0BAQEFBQADgYEAtvH6z08H7t3tF6dJ8z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q0z2q==</item>
+    </string-array>
+    <string-array name="com_google_android_gms_fonts_certs_prod">
+        <item>AIzaSyA...</item>
+    </string-array>
+</resources>
