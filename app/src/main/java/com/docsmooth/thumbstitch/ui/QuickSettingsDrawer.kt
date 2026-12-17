@@ -135,6 +135,20 @@ private fun MainSettingsContent(
         onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
     )
     
+    if (state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
+        SettingSlider(
+            label = "Pattern Preview Height",
+            value = state.splitScreenConfig.patternViewHeight,
+            displayValue = "${(state.splitScreenConfig.patternViewHeight * 100).toInt()}%",
+            range = 0.3f..0.7f,
+            onValueChange = { 
+                onStateChange(state.copy(
+                    splitScreenConfig = state.splitScreenConfig.copy(patternViewHeight = it)
+                ))
+            },
+        )
+    }
+    
     Text(stringResource(R.string.acceptance_policy_title))
     PolicyOption(
         label = stringResource(R.string.strict_assist_policy),

@@ -105,7 +105,7 @@ fun SplitScreenPatternEditor(
     }
 
     Row(modifier = modifier.fillMaxSize()) {
-        // Top/Left side: pattern preview (read-only)
+        // Left side: pattern preview (read-only) - top to bottom
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -114,7 +114,9 @@ fun SplitScreenPatternEditor(
         ) {
             PatternGrid(
                 progress = progress,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(splitScreenConfig.patternViewHeight),
                 previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
                 recognizerConfig = quickSettings.recognizerConfig(),
                 removerMode = false,
