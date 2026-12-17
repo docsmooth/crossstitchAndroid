@@ -98,6 +98,12 @@ internal fun PatternEditor(
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
+    
+    // Compute pattern SHA256 for emoji generation
+    val patternSha256 = remember(pattern.id) {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        digest.digest(pattern.id.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
     val restored = remember(pattern, repository, initialState) {
         runCatching {
             initialState ?: repository?.load(pattern)
@@ -173,8 +179,16 @@ internal fun PatternEditor(
                         Text(stringResource(R.string.stitch_remover_mode))
                     } else {
                         ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
+                        val emoji = if (selectedColor != null) {
+                            remember(selectedColor, patternSha256) {
+                                EmojiRandomizer.getEmojiForColor(selectedColor.id.toInt(), patternSha256)
+                            }
+                        } else ""
                         Text(
-                            stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
+                            stringResource(
+                                R.string.thread_color_button,
+                                "$emoji${if (emoji.isNotEmpty()) " " else ""}${selectedColor?.name ?: fabricName}"
+                            ),
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
@@ -186,51 +200,74 @@ internal fun PatternEditor(
                     )
                 }
             }
-            PatternGrid(
-                progress = progress,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                recognizerConfig = quickSettings.recognizerConfig(),
-                removerMode = removerMode,
-                removerConfig = quickSettings.removerConfig(),
-                guideOpacity = quickSettings.guideOpacity,
-                gridVisible = quickSettings.gridVisible,
-                onStrokeResult = { result ->
-                    if (!removerMode && result is StrokeRecognitionResult.Accepted) {
-                        val current = state
-                        val target = pattern.targetColorAt(result.position)
-                        if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
-                            scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
-                        } else {
-                            val updated = current.progress.withStitchOrEmptyAdjacent(
-                                result.position,
-                                result.connection,
-                                current.selectedColorId,
-                            ) { adjacentPos ->
-                                validationPolicy.isColorAccepted(
-                                    current.selectedColorId,
-                                    pattern.targetColorAt(adjacentPos)?.id,
-                                )
+            
+            // Route between gameplay modes
+            when (quickSettings.gameplayMode) {
+                GameplayMode.SPLIT_SCREEN_EMOJI_KEY -> {
+                    SplitScreenPatternEditor(
+                        pattern = pattern,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        repository = repository,
+                        initialState = initialState,
+                        onBackToMain = onBackToMain,
+                        quickSettings = quickSettings,
+                        onQuickSettingsChange = onQuickSettingsChange,
+                        splitScreenConfig = quickSettings.splitScreenConfig,
+                        sharedState = state,
+                        sharedRemoverMode = removerMode,
+                        onSharedStateChange = { newState -> state = newState },
+                        onSharedRemoverModeChange = { newMode -> removerMode = newMode },
+                    )
+                }
+                GameplayMode.FREEFORM -> {
+                    PatternGrid(
+                        progress = progress,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+                        recognizerConfig = quickSettings.recognizerConfig(),
+                        removerMode = removerMode,
+                        removerConfig = quickSettings.removerConfig(),
+                        guideOpacity = quickSettings.guideOpacity,
+                        gridVisible = quickSettings.gridVisible,
+                        onStrokeResult = { result ->
+                            // Only handle stroke results when NOT in remover mode
+                            if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                                val current = state
+                                val target = pattern.targetColorAt(result.position)
+                                if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
+                                    scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
+                                } else {
+                                    val updated = current.progress.withStitchOrEmptyAdjacent(
+                                        result.position,
+                                        result.connection,
+                                        current.selectedColorId,
+                                    ) { adjacentPos ->
+                                        validationPolicy.isColorAccepted(
+                                            current.selectedColorId,
+                                            pattern.targetColorAt(adjacentPos)?.id,
+                                        )
+                                    }
+                                    if (updated !== current.progress) updateState(current.copy(progress = updated))
+                                }
                             }
-                            if (updated !== current.progress) updateState(current.copy(progress = updated))
-                        }
-                    }
-                },
-                onRemovalResult = { result ->
-                    val removals = when (result) {
-                        is RemovalResult.Removed -> listOf(result)
-                        is RemovalResult.RemovedMultiple -> result.removals
-                        else -> emptyList()
-                    }
-                    if (removals.isNotEmpty()) {
-                        val current = state
-                        val updated = removals.fold(current.progress) { progress, removal ->
-                            progress.removeConnection(removal.position, removal.connection, removal.colorId)
-                        }
-                        if (updated !== current.progress) updateState(current.copy(progress = updated))
-                    }
-                },
-            )
+                        },
+                        onRemovalResult = { result ->
+                            val removals = when (result) {
+                                is RemovalResult.Removed -> listOf(result)
+                                is RemovalResult.RemovedMultiple -> result.removals
+                                else -> emptyList()
+                            }
+                            if (removals.isNotEmpty()) {
+                                val current = state
+                                val updated = removals.fold(current.progress) { progress, removal ->
+                                    progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                                }
+                                if (updated !== current.progress) updateState(current.copy(progress = updated))
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 
@@ -240,6 +277,7 @@ internal fun PatternEditor(
             showFabric = 0 in usedIndices,
             selectedColorId = selectedColorId,
             removerMode = removerMode,
+            patternSha256 = patternSha256,
             onSelect = {
                 if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
                 removerMode = false
@@ -273,6 +311,7 @@ private fun ColorDrawer(
     showFabric: Boolean,
     selectedColorId: String?,
     removerMode: Boolean,
+    patternSha256: String,
     onSelect: (String?) -> Unit,
     onRemoverToggle: () -> Unit,
     onDismiss: () -> Unit,
@@ -289,6 +328,7 @@ private fun ColorDrawer(
                         name = stringResource(R.string.fabric_color),
                         color = FabricColor,
                         selected = selectedColorId == null && !removerMode,
+                        emoji = "",
                         onClick = { onSelect(null) },
                     )
                 }
@@ -298,6 +338,7 @@ private fun ColorDrawer(
                     name = color.name,
                     color = Color(color.argb),
                     selected = selectedColorId == color.id && !removerMode,
+                    emoji = EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256),
                     onClick = { onSelect(color.id) },
                 )
             }
@@ -312,7 +353,7 @@ private fun ColorDrawer(
 }
 
 @Composable
-private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+private fun ColorOption(name: String, color: Color, selected: Boolean, emoji: String = "", onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
@@ -322,7 +363,7 @@ private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: 
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         ThreadColorSwatch(color)
-        Text(name, Modifier.weight(1f))
+        Text("${emoji}${if (emoji.isNotEmpty()) " " else ""}$name", Modifier.weight(1f))
         if (selected) Text(stringResource(R.string.selected_color))
     }
 }
