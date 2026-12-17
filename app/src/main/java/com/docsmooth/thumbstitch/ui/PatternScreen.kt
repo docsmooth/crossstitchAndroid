@@ -98,6 +98,12 @@ internal fun PatternEditor(
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
+    
+    // Compute pattern SHA256 for emoji generation
+    val patternSha256 = remember(pattern.id) {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        digest.digest(pattern.id.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
     val restored = remember(pattern, repository, initialState) {
         runCatching {
             initialState ?: repository?.load(pattern)
@@ -173,8 +179,16 @@ internal fun PatternEditor(
                         Text(stringResource(R.string.stitch_remover_mode))
                     } else {
                         ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
+                        val emoji = if (selectedColor != null) {
+                            remember(selectedColor, patternSha256) {
+                                EmojiRandomizer.getEmojiForColor(selectedColor.id.toInt(), patternSha256)
+                            }
+                        } else ""
                         Text(
-                            stringResource(R.string.thread_color_button, selectedColor?.name ?: fabricName),
+                            stringResource(
+                                R.string.thread_color_button,
+                                "$emoji${if (emoji.isNotEmpty()) " " else ""}${selectedColor?.name ?: fabricName}"
+                            ),
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
@@ -258,6 +272,7 @@ internal fun PatternEditor(
             showFabric = 0 in usedIndices,
             selectedColorId = selectedColorId,
             removerMode = removerMode,
+            patternSha256 = patternSha256,
             onSelect = {
                 if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
                 removerMode = false
@@ -291,6 +306,7 @@ private fun ColorDrawer(
     showFabric: Boolean,
     selectedColorId: String?,
     removerMode: Boolean,
+    patternSha256: String,
     onSelect: (String?) -> Unit,
     onRemoverToggle: () -> Unit,
     onDismiss: () -> Unit,
@@ -307,6 +323,7 @@ private fun ColorDrawer(
                         name = stringResource(R.string.fabric_color),
                         color = FabricColor,
                         selected = selectedColorId == null && !removerMode,
+                        emoji = "",
                         onClick = { onSelect(null) },
                     )
                 }
@@ -316,6 +333,7 @@ private fun ColorDrawer(
                     name = color.name,
                     color = Color(color.argb),
                     selected = selectedColorId == color.id && !removerMode,
+                    emoji = EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256),
                     onClick = { onSelect(color.id) },
                 )
             }
@@ -330,7 +348,7 @@ private fun ColorDrawer(
 }
 
 @Composable
-private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+private fun ColorOption(name: String, color: Color, selected: Boolean, emoji: String = "", onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
@@ -340,7 +358,7 @@ private fun ColorOption(name: String, color: Color, selected: Boolean, onClick: 
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         ThreadColorSwatch(color)
-        Text(name, Modifier.weight(1f))
+        Text("${emoji}${if (emoji.isNotEmpty()) " " else ""}$name", Modifier.weight(1f))
         if (selected) Text(stringResource(R.string.selected_color))
     }
 }

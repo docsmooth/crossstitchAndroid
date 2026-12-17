@@ -49,7 +49,7 @@ fun SplitScreenPatternEditor(
     onQuickSettingsChange: (QuickSettingsState) -> Unit = {},
     splitScreenConfig: SplitScreenConfig = SplitScreenConfig(),
 ) {
-    // Compute pattern SHA256 for emoji consistency
+    // Compute pattern SHA256 for emoji consistency (used in top button and color picker)
     val patternSha256 = remember(pattern.id) {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.digest(pattern.id.toByteArray()).joinToString("") { "%02x".format(it) }
@@ -105,29 +105,23 @@ fun SplitScreenPatternEditor(
     }
 
     Row(modifier = modifier.fillMaxSize()) {
-        // Left side: pattern preview (read-only) - top to bottom
-        Column(
+        // Left side: pattern preview (read-only)
+        PatternGrid(
+            progress = progress,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(end = 8.dp)
-        ) {
-            PatternGrid(
-                progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(splitScreenConfig.patternViewHeight),
-                previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                recognizerConfig = quickSettings.recognizerConfig(),
-                removerMode = false,
-                removerConfig = quickSettings.removerConfig(),
-                guideOpacity = quickSettings.guideOpacity,
-                gridVisible = quickSettings.gridVisible,
-                readOnlyMode = true,  // Pattern preview is read-only
-                onStrokeResult = {},
-                onRemovalResult = {},
-            )
-        }
+                .padding(end = 8.dp),
+            previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+            recognizerConfig = quickSettings.recognizerConfig(),
+            removerMode = false,
+            removerConfig = quickSettings.removerConfig(),
+            guideOpacity = quickSettings.guideOpacity,
+            gridVisible = quickSettings.gridVisible,
+            readOnlyMode = true,  // Pattern preview is read-only
+            onStrokeResult = {},
+            onRemovalResult = {},
+        )
         
         // Vertical divider
         Box(
@@ -137,75 +131,56 @@ fun SplitScreenPatternEditor(
                 .background(MaterialTheme.colorScheme.outlineVariant)
         )
         
-        // Right side: canvas (interactive) + emoji legend
-        Column(
+        // Right side: canvas (interactive)
+        PatternGrid(
+            progress = progress,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(start = 8.dp)
-        ) {
-            // Emoji legend
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-            ) {
-                EmojiColorLegend(
-                    colors = colors,
-                    showFabric = 0 in usedIndices,
-                    patternSha256 = patternSha256,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            
-            // Canvas (interactive)
-            PatternGrid(
-                progress = progress,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                recognizerConfig = quickSettings.recognizerConfig(),
-                removerMode = removerMode,
-                removerConfig = quickSettings.removerConfig(),
-                guideOpacity = quickSettings.guideOpacity,
-                gridVisible = quickSettings.gridVisible,
-                readOnlyMode = false,  // Canvas is interactive
-                onStrokeResult = { result ->
-                    if (!removerMode && result is StrokeRecognitionResult.Accepted) {
-                        val current = state
-                        val target = pattern.targetColorAt(result.position)
-                        if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
-                            // Wrong color - ignore
-                        } else {
-                            val updated = current.progress.withStitchOrEmptyAdjacent(
-                                result.position,
-                                result.connection,
+                .padding(start = 8.dp),
+            previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
+            recognizerConfig = quickSettings.recognizerConfig(),
+            removerMode = removerMode,
+            removerConfig = quickSettings.removerConfig(),
+            guideOpacity = quickSettings.guideOpacity,
+            gridVisible = quickSettings.gridVisible,
+            readOnlyMode = false,  // Canvas is interactive
+            onStrokeResult = { result ->
+                if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                    val current = state
+                    val target = pattern.targetColorAt(result.position)
+                    if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
+                        // Wrong color - ignore
+                    } else {
+                        val updated = current.progress.withStitchOrEmptyAdjacent(
+                            result.position,
+                            result.connection,
+                            current.selectedColorId,
+                        ) { adjacentPos ->
+                            validationPolicy.isColorAccepted(
                                 current.selectedColorId,
-                            ) { adjacentPos ->
-                                validationPolicy.isColorAccepted(
-                                    current.selectedColorId,
-                                    pattern.targetColorAt(adjacentPos)?.id,
-                                )
-                            }
-                            if (updated !== current.progress) updateState(current.copy(progress = updated))
-                        }
-                    }
-                },
-                onRemovalResult = { result ->
-                    val removals = when (result) {
-                        is RemovalResult.Removed -> listOf(result)
-                        is RemovalResult.RemovedMultiple -> result.removals
-                        else -> emptyList()
-                    }
-                    if (removals.isNotEmpty()) {
-                        val current = state
-                        val updated = removals.fold(current.progress) { progress, removal ->
-                            progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                                pattern.targetColorAt(adjacentPos)?.id,
+                            )
                         }
                         if (updated !== current.progress) updateState(current.copy(progress = updated))
                     }
-                },
-            )
-        }
+                }
+            },
+            onRemovalResult = { result ->
+                val removals = when (result) {
+                    is RemovalResult.Removed -> listOf(result)
+                    is RemovalResult.RemovedMultiple -> result.removals
+                    else -> emptyList()
+                }
+                if (removals.isNotEmpty()) {
+                    val current = state
+                    val updated = removals.fold(current.progress) { progress, removal ->
+                        progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                    }
+                    if (updated !== current.progress) updateState(current.copy(progress = updated))
+                }
+            },
+        )
     }
 }
 
