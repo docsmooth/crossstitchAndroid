@@ -74,6 +74,22 @@ class StitchRemoverTest {
     }
 
     @Test
+    fun doesNotProtectWrongColorCross() {
+        val position = CellPosition(0, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(position, StitchConnection.BACKSLASH, "0")
+            .withStitch(position, StitchConnection.SLASH, "0")
+
+        val result = remover.recognize(
+            start = BoardPoint(0.5f, 0.05f),
+            end = BoardPoint(0.5f, 0.95f),
+            progress = progress,
+        )
+
+        assertTrue(result is RemovalResult.Removed)
+    }
+
+    @Test
     fun allowsRemovalWhenProtectionDisabled() {
         val unprotectedRemover = StitchRemover(StitchRemoverConfig(protectCompletedCells = false))
         val position = CellPosition(0, 0)
@@ -259,8 +275,8 @@ class StitchRemoverTest {
                 PatternColor("1", "color1", 0xFF000000),
             ),
             rows = listOf(
-                PatternRow(intArrayOf(0, 2)),
-                PatternRow(intArrayOf(0, 2)),
+                PatternRow(intArrayOf(1, 2)),
+                PatternRow(intArrayOf(1, 2)),
             ),
         )
     }

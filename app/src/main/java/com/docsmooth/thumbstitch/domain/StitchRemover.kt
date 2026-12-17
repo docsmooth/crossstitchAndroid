@@ -67,7 +67,7 @@ class StitchRemover(
         var foundProtectedCompletedCell = false
 
         for ((position, cellStitch) in progress.cells) {
-            if (config.protectCompletedCells && cellStitch.isCrossComplete) {
+            if (config.protectCompletedCells && progress.isCellComplete(position)) {
                 if (cellStitchIntersects(start, end, position, cellStitch)) {
                     foundProtectedCompletedCell = true
                 }
