@@ -226,6 +226,7 @@ internal fun PatternEditor(
                         guideOpacity = quickSettings.guideOpacity,
                         gridVisible = quickSettings.gridVisible,
                         onStrokeResult = { result ->
+                            // Only handle stroke results when NOT in remover mode
                             if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                                 val current = state
                                 val target = pattern.targetColorAt(result.position)

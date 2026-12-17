@@ -104,14 +104,14 @@ fun SplitScreenPatternEditor(
         }
     }
 
-    Row(modifier = modifier.fillMaxSize()) {
-        // Left side: pattern preview (read-only)
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top: pattern preview (read-only)
         PatternGrid(
             progress = progress,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
-                .padding(end = 8.dp),
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
             previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
             recognizerConfig = quickSettings.recognizerConfig(),
             removerMode = false,
@@ -123,21 +123,21 @@ fun SplitScreenPatternEditor(
             onRemovalResult = {},
         )
         
-        // Vertical divider
+        // Horizontal divider
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .padding(vertical = 8.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
                 .background(MaterialTheme.colorScheme.outlineVariant)
         )
         
-        // Right side: canvas (interactive)
+        // Bottom: canvas (interactive)
         PatternGrid(
             progress = progress,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxHeight()
-                .padding(start = 8.dp),
+                .fillMaxWidth()
+                .padding(top = 8.dp),
             previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
             recognizerConfig = quickSettings.recognizerConfig(),
             removerMode = removerMode,
@@ -146,6 +146,7 @@ fun SplitScreenPatternEditor(
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = false,  // Canvas is interactive
             onStrokeResult = { result ->
+                // Only handle stroke results when NOT in remover mode
                 if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                     val current = state
                     val target = pattern.targetColorAt(result.position)
