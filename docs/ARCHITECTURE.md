@@ -307,8 +307,15 @@ occur. Fabric is not stitchable; a selected thread must match the target color.
 The thread drawer uses labeled swatches that can later be replaced with spool
 artwork. Saving is later work.
 
+In split-screen gameplay, the read-only reference shows the target pattern at
+full opacity, independently of the freeform guide opacity setting. The
+interactive canvas hides target colors completely while retaining the fabric,
+grid, holes, committed stitches, and live stroke preview. Guide opacity cannot
+be adjusted in split-screen mode; switching back to freeform restores the
+previously selected guide opacity.
+
 The gameplay gear opens a reusable Quick settings bottom sheet. It exposes
-haptics, sound, guide opacity, and grid visibility, plus an All settings
+haptics, sound, grid visibility, and (in freeform mode) guide opacity, plus an All settings
 action for less-frequent preferences. Quick settings are held by the screen
 as UI state and passed into the board renderer; haptics and sound remain
 available settings until their runtime effects are implemented.

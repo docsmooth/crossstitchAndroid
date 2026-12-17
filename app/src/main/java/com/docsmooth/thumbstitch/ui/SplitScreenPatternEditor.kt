@@ -137,7 +137,7 @@ fun SplitScreenPatternEditor(
             recognizerConfig = quickSettings.recognizerConfig(),
             removerMode = false,
             removerConfig = quickSettings.removerConfig(),
-            guideOpacity = quickSettings.guideOpacity,
+            guideOpacity = 1f,
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = true,  // Pattern preview is read-only
             onStrokeResult = {},
@@ -164,7 +164,7 @@ fun SplitScreenPatternEditor(
             recognizerConfig = quickSettings.recognizerConfig(),
             removerMode = removerMode,
             removerConfig = quickSettings.removerConfig(),
-            guideOpacity = quickSettings.guideOpacity,
+            guideOpacity = 0f,
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = false,  // Canvas is interactive
             onStrokeResult = { result ->
