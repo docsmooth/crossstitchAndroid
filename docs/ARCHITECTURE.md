@@ -325,6 +325,9 @@ as UI state and passed into the board renderer; haptics and sound remain
 available settings until their runtime effects are implemented.
 The drawer's Advanced settings level contains remover traversal and angle
 tolerance controls plus the allowed stitch connection choices.
+When completed-cell protection is enabled, it protects the two diagonal
+connections forming a completed `X`; extra freeform edge connections in that
+cell remain removable. Disabling protection allows removal of the diagonals too.
 
 The launch screen is a pattern hub. It offers Continue stitching, pattern
 selection from the built-in pattern loader, and explicit save/load actions
