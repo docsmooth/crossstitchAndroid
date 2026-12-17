@@ -74,6 +74,66 @@ class StitchRemoverTest {
     }
 
     @Test
+    fun doesNotProtectWrongColorCross() {
+        val position = CellPosition(0, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(position, StitchConnection.BACKSLASH, "0")
+            .withStitch(position, StitchConnection.SLASH, "0")
+
+        val result = remover.recognize(
+            start = BoardPoint(0.5f, 0.05f),
+            end = BoardPoint(0.5f, 0.95f),
+            progress = progress,
+        )
+
+        assertTrue(result is RemovalResult.Removed)
+    }
+
+    @Test
+    fun removesExtraConnectionFromCompletedCellByDefault() {
+        val position = CellPosition(0, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(position, StitchConnection.BACKSLASH, "1")
+            .withStitch(position, StitchConnection.SLASH, "1")
+            .withStitch(position, StitchConnection.TOP, "1")
+
+        val result = remover.recognize(
+            start = BoardPoint(0.1f, 0f),
+            end = BoardPoint(0.9f, 0f),
+            progress = progress,
+        )
+
+        assertEquals(RemovalResult.Removed(position, StitchConnection.TOP, "1"), result)
+
+        val updated = progress.removeConnection(position, StitchConnection.TOP, "1")
+        assertEquals(
+            setOf(StitchConnection.BACKSLASH, StitchConnection.SLASH),
+            updated.cellAt(position)?.connections,
+        )
+        assertTrue(updated.isCellComplete(position))
+    }
+
+    @Test
+    fun protectsCompletedDiagonalsWhenCellHasExtraConnections() {
+        val position = CellPosition(0, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(position, StitchConnection.BACKSLASH, "1")
+            .withStitch(position, StitchConnection.SLASH, "1")
+            .withStitch(position, StitchConnection.TOP, "1")
+
+        val result = remover.recognize(
+            start = BoardPoint(0.1f, 0.25f),
+            end = BoardPoint(0.9f, 0.25f),
+            progress = progress,
+        )
+
+        assertEquals(
+            RemovalResult.RemovedNone(RemovalRejectionReason.COMPLETED_CELL_PROTECTED),
+            result,
+        )
+    }
+
+    @Test
     fun allowsRemovalWhenProtectionDisabled() {
         val unprotectedRemover = StitchRemover(StitchRemoverConfig(protectCompletedCells = false))
         val position = CellPosition(0, 0)
@@ -259,8 +319,8 @@ class StitchRemoverTest {
                 PatternColor("1", "color1", 0xFF000000),
             ),
             rows = listOf(
-                PatternRow(intArrayOf(0, 2)),
-                PatternRow(intArrayOf(0, 2)),
+                PatternRow(intArrayOf(1, 2)),
+                PatternRow(intArrayOf(1, 2)),
             ),
         )
     }

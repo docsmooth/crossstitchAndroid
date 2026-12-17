@@ -99,6 +99,39 @@ class StitchProgressTest {
     }
 
     @Test
+    fun geometricCrossIsDistinctFromTargetCorrectCellCompletion() {
+        val wrongColorPosition = CellPosition(0, 1)
+        val correctPosition = CellPosition(1, 1)
+        val wrongColorCross = PatternProgress(pattern)
+            .withCell(
+                wrongColorPosition,
+                StitchCellProgress(
+                    "2",
+                    setOf(StitchConnection.BACKSLASH, StitchConnection.SLASH),
+                ),
+            )
+            .withStitch(correctPosition, StitchConnection.BACKSLASH)
+            .withStitch(correctPosition, StitchConnection.SLASH)
+
+        assertTrue(wrongColorCross.cellAt(wrongColorPosition)?.hasCross == true)
+        assertFalse(wrongColorCross.isCellComplete(wrongColorPosition))
+        assertTrue(wrongColorCross.isCellComplete(correctPosition))
+        assertEquals(1, wrongColorCross.completedCellCount)
+
+        val emptyPosition = CellPosition(0, 0)
+        val emptyCellCross = PatternProgress(pattern).withCell(
+            emptyPosition,
+            StitchCellProgress(
+                "1",
+                setOf(StitchConnection.BACKSLASH, StitchConnection.SLASH),
+            ),
+        )
+        assertTrue(emptyCellCross.cellAt(emptyPosition)?.hasCross == true)
+        assertFalse(emptyCellCross.isCellComplete(emptyPosition))
+        assertEquals(0, emptyCellCross.completedCellCount)
+    }
+
+    @Test
     fun allConnectionCombinationsAreRepresentable() {
         val connections = StitchConnection.entries
         assertEquals(6, connections.size)
