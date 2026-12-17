@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -35,8 +36,8 @@ import kotlinx.coroutines.delay
 import java.security.MessageDigest
 
 /**
- * Split-screen pattern editor with pattern preview on left and
- * canvas on right with emoji legend panel.
+ * Split-screen pattern editor with pattern preview on top and
+ * canvas on bottom with emoji color selection.
  */
 @Composable
 fun SplitScreenPatternEditor(
@@ -48,6 +49,11 @@ fun SplitScreenPatternEditor(
     quickSettings: QuickSettingsState = QuickSettingsState(),
     onQuickSettingsChange: (QuickSettingsState) -> Unit = {},
     splitScreenConfig: SplitScreenConfig = SplitScreenConfig(),
+    // State from outer PatternEditor for consistency across modes
+    sharedState: SavedProgress? = null,
+    sharedRemoverMode: Boolean? = null,
+    onSharedStateChange: ((SavedProgress) -> Unit)? = null,
+    onSharedRemoverModeChange: ((Boolean) -> Unit)? = null,
 ) {
     // Compute pattern SHA256 for emoji consistency (used in top button and color picker)
     val patternSha256 = remember(pattern.id) {
@@ -69,7 +75,23 @@ fun SplitScreenPatternEditor(
     
     if (restored.isFailure) return
     
-    var state by remember(pattern, repository) { mutableStateOf(restored.getOrThrow()) }
+    // Use shared state if provided, otherwise create local state
+    // This ensures consistency between split-screen and freeform modes
+    var state by remember(pattern, repository, sharedState) {
+        mutableStateOf(sharedState ?: restored.getOrThrow())
+    }
+    // Notify parent when state changes (if callback provided)
+    LaunchedEffect(state) {
+        onSharedStateChange?.invoke(state)
+    }
+    
+    var removerMode by remember(pattern, sharedRemoverMode) {
+        mutableStateOf(sharedRemoverMode ?: false)
+    }
+    // Notify parent when remover mode changes (if callback provided)
+    LaunchedEffect(removerMode) {
+        onSharedRemoverModeChange?.invoke(removerMode)
+    }
     val progress = state.progress
     val selectedColorId = state.selectedColorId
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
@@ -79,7 +101,6 @@ fun SplitScreenPatternEditor(
     
     val scope = rememberCoroutineScope()
     var savePending by remember(pattern, repository) { mutableStateOf(false) }
-    var removerMode by remember(pattern) { mutableStateOf(false) }
     
     LaunchedEffect(repository, savePending) {
         while (savePending && repository != null) {
@@ -127,6 +148,7 @@ fun SplitScreenPatternEditor(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(1.dp)
                 .padding(horizontal = 8.dp)
                 .background(MaterialTheme.colorScheme.outlineVariant)
         )

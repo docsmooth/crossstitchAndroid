@@ -213,6 +213,10 @@ internal fun PatternEditor(
                         quickSettings = quickSettings,
                         onQuickSettingsChange = onQuickSettingsChange,
                         splitScreenConfig = quickSettings.splitScreenConfig,
+                        sharedState = state,
+                        sharedRemoverMode = removerMode,
+                        onSharedStateChange = { newState -> state = newState },
+                        onSharedRemoverModeChange = { newMode -> removerMode = newMode },
                     )
                 }
                 GameplayMode.FREEFORM -> {
