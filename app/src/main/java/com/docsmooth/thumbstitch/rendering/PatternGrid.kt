@@ -24,9 +24,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -50,6 +54,7 @@ fun PatternGrid(
     guideOpacity: Float = 0.22f,
     gridVisible: Boolean = true,
     readOnlyMode: Boolean = false,
+    guideEmojis: Map<Int, String>? = null,
 ) {
     val pattern = progress.pattern
     val colors = remember(pattern) { pattern.palette.associate { it.id to Color(it.argb) } }
@@ -61,7 +66,9 @@ fun PatternGrid(
     val currentProgress by rememberUpdatedState(progress)
     val currentRecognizerConfig by rememberUpdatedState(recognizerConfig)
     val currentRemoverConfig by rememberUpdatedState(removerConfig)
-    val border = with(LocalDensity.current) { 48.dp.toPx() }
+    val density = LocalDensity.current
+    val border = with(density) { 48.dp.toPx() }
+    val textMeasurer = rememberTextMeasurer()
 
     val inputModifier = Modifier.pointerInput(pattern, border, removerMode) {
         awaitEachGesture {
@@ -150,15 +157,38 @@ fun PatternGrid(
         val boardSize = Size(pattern.width * cell, pattern.height * cell)
         drawRect(FabricColor, origin, boardSize)
 
-        pattern.rows.forEachIndexed { row, patternRow ->
-            patternRow.forEachRun { start, length, index ->
-                if (index != 0) {
-                    val color = colors.getValue(index.toString())
-                    drawRect(
-                        color = color.copy(alpha = color.alpha * guideOpacity.coerceIn(0f, 1f)),
-                        topLeft = screenPoint(start, row),
-                        size = Size(length * cell, cell),
-                    )
+        if (guideEmojis == null) {
+            pattern.rows.forEachIndexed { row, patternRow ->
+                patternRow.forEachRun { start, length, index ->
+                    if (index != 0) {
+                        val color = colors.getValue(index.toString())
+                        drawRect(
+                            color = color.copy(alpha = color.alpha * guideOpacity.coerceIn(0f, 1f)),
+                            topLeft = screenPoint(start, row),
+                            size = Size(length * cell, cell),
+                        )
+                    }
+                }
+            }
+        } else {
+            val textStyle = TextStyle(fontSize = with(density) { (cell * 0.8f).toSp() })
+            val layouts = guideEmojis.mapValues { (_, emoji) -> textMeasurer.measure(emoji, textStyle) }
+            pattern.rows.forEachIndexed { row, patternRow ->
+                patternRow.forEachRun { start, length, index ->
+                    if (index != 0) {
+                        val text = layouts.getValue(index)
+                        val textScale = minOf(1f, cell * 0.9f / text.size.width, cell * 0.9f / text.size.height)
+                        for (column in start until start + length) {
+                            val topLeft = screenPoint(column, row)
+                            val center = topLeft + Offset(cell / 2f, cell / 2f)
+                            scale(textScale, pivot = center) {
+                                drawText(
+                                    text,
+                                    topLeft = center - Offset(text.size.width / 2f, text.size.height / 2f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -98,11 +98,16 @@ internal fun PatternEditor(
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
     
-    // Compute pattern SHA256 for emoji generation
-    val patternSha256 = remember(pattern.id) {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        digest.digest(pattern.id.toByteArray()).joinToString("") { "%02x".format(it) }
+    val patternSha256 = remember(pattern.id) { EmojiRandomizer.patternSeed(pattern.id) }
+    val gameplayEmojis = remember(pattern, usedIndices) {
+        EmojiRandomizer.gameplayKey(pattern.id, usedIndices)
     }
+    fun emojiForColor(color: PatternColor): String =
+        if (quickSettings.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
+            gameplayEmojis.getValue(color.id.toInt())
+        } else {
+            EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256)
+        }
     val restored = remember(pattern, repository, initialState) {
         runCatching {
             initialState ?: repository?.load(pattern)
@@ -179,9 +184,7 @@ internal fun PatternEditor(
                     } else {
                         ThreadColorSwatch(selectedColor?.let { Color(it.argb) } ?: FabricColor)
                         val emoji = if (selectedColor != null) {
-                            remember(selectedColor, patternSha256) {
-                                EmojiRandomizer.getEmojiForColor(selectedColor.id.toInt(), patternSha256)
-                            }
+                            emojiForColor(selectedColor)
                         } else ""
                         Text(
                             stringResource(
@@ -270,7 +273,7 @@ internal fun PatternEditor(
             showFabric = 0 in usedIndices,
             selectedColorId = selectedColorId,
             removerMode = removerMode,
-            patternSha256 = patternSha256,
+            emojiForColor = ::emojiForColor,
             onSelect = {
                 if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
                 removerMode = false
@@ -304,7 +307,7 @@ private fun ColorDrawer(
     showFabric: Boolean,
     selectedColorId: String?,
     removerMode: Boolean,
-    patternSha256: String,
+    emojiForColor: (PatternColor) -> String,
     onSelect: (String?) -> Unit,
     onRemoverToggle: () -> Unit,
     onDismiss: () -> Unit,
@@ -331,7 +334,7 @@ private fun ColorDrawer(
                     name = color.name,
                     color = Color(color.argb),
                     selected = selectedColorId == color.id && !removerMode,
-                    emoji = EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256),
+                    emoji = emojiForColor(color),
                     onClick = { onSelect(color.id) },
                 )
             }
