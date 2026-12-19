@@ -45,13 +45,19 @@ class PatternGridGestureTest {
             }
         """.trimIndent()))
         val emojis = mutableStateOf<Map<Int, String>?>(mapOf(1 to "🌸", 2 to "🍎"))
+        val progress = mutableStateOf(PatternProgress(pattern))
+        val readOnly = mutableStateOf(false)
+        val gridVisible = mutableStateOf(false)
+        val results = mutableListOf<StrokeRecognitionResult>()
         rule.setContent {
             PatternGrid(
-                progress = PatternProgress(pattern),
+                progress = progress.value,
                 modifier = Modifier.size(400.dp).testTag("emoji-board"),
                 guideEmojis = emojis.value,
                 guideOpacity = 1f,
-                gridVisible = false,
+                gridVisible = gridVisible.value,
+                readOnlyMode = readOnly.value,
+                onStrokeResult = { results += it },
             )
         }
         val board = rule.onNodeWithTag("emoji-board")
@@ -92,7 +98,12 @@ class PatternGridGestureTest {
         assertTrue(freeform[1].all { it == 0xFF654321.toInt() })
         assertTrue(freeform[3].all { it == FabricColor.toArgb() })
 
-        rule.runOnIdle { emojis.value = mapOf(1 to "🌸", 2 to "🍎") }
+        rule.runOnIdle {
+            emojis.value = mapOf(1 to "🌸", 2 to "🍎")
+            progress.value = progress.value.withStitch(CellPosition(0, 0), StitchConnection.BACKSLASH, "1")
+            gridVisible.value = true
+            readOnly.value = true
+        }
         val center = Offset(size.width / 2f, size.height / 2f)
         board.performTouchInput {
             down(0, center - Offset(40f, 0f))
@@ -122,6 +133,11 @@ class PatternGridGestureTest {
         assertTrue(hasEmoji(1))
         assertTrue(hasEmoji(2))
         assertTrue(!hasEmoji(3))
+        val stitchCenter = transform.boardToScreen(com.docsmooth.thumbstitch.domain.BoardPoint(0.5f, 0.5f))
+        assertEquals(0xFF123456.toInt(), pixels[stitchCenter.x.toInt(), stitchCenter.y.toInt()].toArgb())
+        val gridPoint = transform.boardToScreen(com.docsmooth.thumbstitch.domain.BoardPoint(2f, 0.5f))
+        assertNotEquals(FabricColor.toArgb(), pixels[gridPoint.x.toInt(), gridPoint.y.toInt()].toArgb())
+        rule.runOnIdle { assertTrue(results.isEmpty()) }
     }
 
     @Test

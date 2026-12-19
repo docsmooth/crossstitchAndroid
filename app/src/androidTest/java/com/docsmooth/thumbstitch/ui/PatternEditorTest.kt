@@ -17,13 +17,20 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
@@ -31,11 +38,14 @@ import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
+import com.docsmooth.thumbstitch.rendering.BoardViewport
 import com.docsmooth.thumbstitch.rendering.PatternGrid
+import com.docsmooth.thumbstitch.rendering.ScreenPoint
 import com.docsmooth.thumbstitch.rendering.fitBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -45,6 +55,127 @@ import java.util.concurrent.atomic.AtomicInteger
 class PatternEditorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun splitDividerAndPreviewHeightSettingStayInSyncAndRespectBounds() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val settings = mutableStateOf(QuickSettingsState(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY))
+        val showSettings = mutableStateOf(false)
+        rule.setContent {
+            SplitScreenPatternEditor(
+                pattern = pattern,
+                modifier = Modifier.size(320.dp, 600.dp),
+                quickSettings = settings.value,
+                splitScreenConfig = settings.value.splitScreenConfig,
+                onQuickSettingsChange = { settings.value = it },
+            )
+            if (showSettings.value) {
+                QuickSettingsDrawer(
+                    state = settings.value,
+                    onStateChange = { settings.value = it },
+                    onDismiss = { showSettings.value = false },
+                )
+            }
+        }
+        val description = context.getString(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height)
+        val divider = rule.onNodeWithContentDescription(context.getString(R.string.split_screen_divider))
+        fun heights(): Pair<Int, Int> {
+            val boards = rule.onAllNodesWithContentDescription(description)
+            return boards[0].fetchSemanticsNode().size.height to boards[1].fetchSemanticsNode().size.height
+        }
+        val initial = heights()
+        rule.runOnIdle { showSettings.value = true }
+        rule.onNode(
+            hasProgressBarRangeInfo(ProgressBarRangeInfo(0.4f, 0.3f..0.7f)) and
+                !hasContentDescription(context.getString(R.string.split_screen_divider)),
+        )
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
+        rule.runOnIdle { showSettings.value = false }
+        val fromSetting = heights()
+        assertTrue(fromSetting.first > initial.first)
+        assertTrue(fromSetting.second < initial.second)
+
+        divider.performTouchInput { swipe(center, center + Offset(0f, 200f), durationMillis = 300) }
+        val dragged = heights()
+        assertTrue(dragged.first > fromSetting.first)
+        assertTrue(dragged.second < fromSetting.second)
+        rule.runOnIdle { assertTrue(settings.value.splitScreenConfig.patternViewHeight > 0.6f) }
+
+        divider.performSemanticsAction(SemanticsActions.SetProgress) { it(0.3f) }
+        rule.runOnIdle { assertEquals(0.3f, settings.value.splitScreenConfig.patternViewHeight, 0.001f) }
+        divider.performTouchInput { swipe(center, center - Offset(0f, 2000f), durationMillis = 300) }
+        rule.runOnIdle { assertEquals(0.3f, settings.value.splitScreenConfig.patternViewHeight, 0.001f) }
+    }
+
+    @Test
+    fun largePatternPreviewNavigationDoesNotChangeCanvasOrProgress() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadLargeCow()
+        val state = SavedProgress(PatternProgress(pattern), pattern.palette.first().id)
+        var observed = state
+        rule.setContent {
+            SplitScreenPatternEditor(
+                pattern = pattern,
+                modifier = Modifier.size(400.dp, 700.dp),
+                initialState = state,
+                onSharedStateChange = { observed = it },
+            )
+        }
+        val description = context.getString(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height)
+        val boards = rule.onAllNodesWithContentDescription(description)
+        val reference = boards[0]
+        val canvas = boards[1]
+        fun pixels(node: androidx.compose.ui.test.SemanticsNodeInteraction): List<Int> {
+            val image = node.captureToImage().toPixelMap()
+            return (0 until image.height).flatMap { y -> (0 until image.width).map { x -> image[x, y].toArgb() } }
+        }
+        val beforePreview = pixels(reference)
+        val beforeCanvas = pixels(canvas)
+        val size = reference.fetchSemanticsNode().size
+        val center = Offset(size.width / 2f, size.height / 2f)
+        reference.performTouchInput {
+            swipe(center - Offset(30f, 30f), center + Offset(30f, 30f), durationMillis = 300)
+        }
+        assertEquals(beforePreview, pixels(reference))
+        reference.performTouchInput {
+            down(0, center - Offset(25f, 0f))
+            down(1, center + Offset(25f, 0f))
+            moveTo(0, center - Offset(200f, 0f))
+            moveTo(1, center + Offset(200f, 0f))
+            move()
+            up(0)
+            up(1)
+        }
+        assertNotEquals(beforePreview, pixels(reference))
+        val padding = minOf(with(rule.density) { 48.dp.toPx() }, size.width / 4f, size.height / 4f)
+        val layout = fitBoard(size.width.toFloat(), size.height.toFloat(), pattern.width, pattern.height, padding)
+        val viewport = BoardViewport().navigate(
+            layout, pattern.width, pattern.height, size.width.toFloat(), size.height.toFloat(), padding,
+            ScreenPoint(center.x, center.y), ScreenPoint(0f, 0f), 8f,
+        )
+        val cell = layout.cellSize * viewport.zoom
+        assertTrue("Zoomed clues should have at least 24dp per cell", cell >= with(rule.density) { 24.dp.toPx() })
+        val transform = viewport.transform(layout, pattern.width, pattern.height)
+        val nearbyClue = (0 until pattern.height).flatMap { row ->
+            (0 until pattern.width).map { column -> CellPosition(row, column) }
+        }.filter { pattern.targetColorAt(it) != null }.minBy {
+            kotlin.math.abs(it.row - pattern.height / 2) + kotlin.math.abs(it.column - pattern.width / 2)
+        }
+        val topLeft = transform.boardToScreen(BoardPoint(nearbyClue.column.toFloat(), nearbyClue.row.toFloat()))
+        val zoomed = reference.captureToImage().toPixelMap()
+        assertTrue((topLeft.y.toInt() + 2 until (topLeft.y + cell).toInt() - 2).any { y ->
+            (topLeft.x.toInt() + 2 until (topLeft.x + cell).toInt() - 2).any { x ->
+                zoomed[x, y].toArgb() != FabricColor.toArgb()
+            }
+        })
+        assertEquals(beforeCanvas, pixels(canvas))
+        rule.runOnIdle {
+            assertEquals(state.selectedColorId, observed.selectedColorId)
+            assertEquals(state.progress.cells, observed.progress.cells)
+            assertEquals(state.progress.longStitches, observed.progress.longStitches)
+        }
+    }
 
     @Test
     fun heartOffersFabricAndRedAndRemembersSelection() {
