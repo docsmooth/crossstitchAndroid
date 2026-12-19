@@ -32,7 +32,6 @@ import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
-import java.security.MessageDigest
 
 /**
  * Split-screen pattern editor with pattern preview on top and
@@ -54,13 +53,10 @@ fun SplitScreenPatternEditor(
     onSharedStateChange: ((SavedProgress) -> Unit)? = null,
     onSharedRemoverModeChange: ((Boolean) -> Unit)? = null,
 ) {
-    // Compute pattern SHA256 for emoji consistency (used in top button and color picker)
-    val patternSha256 = remember(pattern.id) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        digest.digest(pattern.id.toByteArray()).joinToString("") { "%02x".format(it) }
-    }
-    
     val usedIndices = remember(pattern) { pattern.usedColorIndices() }
+    val gameplayEmojis = remember(pattern, usedIndices) {
+        EmojiRandomizer.gameplayKey(pattern.id, usedIndices)
+    }
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
     }
@@ -137,6 +133,7 @@ fun SplitScreenPatternEditor(
             removerMode = false,
             removerConfig = quickSettings.removerConfig(),
             guideOpacity = 1f,
+            guideEmojis = gameplayEmojis,
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = true,  // Pattern preview is read-only
             onStrokeResult = {},

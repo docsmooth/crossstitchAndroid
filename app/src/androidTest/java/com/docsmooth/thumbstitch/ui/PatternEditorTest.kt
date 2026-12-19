@@ -4,6 +4,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
@@ -27,7 +29,9 @@ import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
+import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
+import com.docsmooth.thumbstitch.rendering.PatternGrid
 import com.docsmooth.thumbstitch.rendering.fitBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -35,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.io.StringReader
 import java.util.concurrent.atomic.AtomicInteger
 
 class PatternEditorTest {
@@ -201,7 +206,7 @@ class PatternEditorTest {
                 ].toArgb()
             }
 
-            assertEquals(pattern.targetColorAt(guideCell)!!.argb.toInt(), sample(reference, guideCell, 0.3f, 0.7f))
+            assertNotEquals(pattern.targetColorAt(guideCell)!!.argb.toInt(), sample(reference, guideCell, 0.3f, 0.7f))
             assertEquals(FabricColor.toArgb(), sample(canvas, guideCell, 0.3f, 0.7f))
             assertNotEquals(FabricColor.toArgb(), sample(canvas, guideCell, 0f, 0.5f))
             assertEquals(color.argb.toInt(), sample(canvas, stitchedCell, 0.5f, 0.5f))
@@ -246,5 +251,86 @@ class PatternEditorTest {
         rule.onNodeWithText("Guide opacity:", substring = true).assertDoesNotExist()
         rule.onAllNodesWithText("Freeform")[0].performClick()
         rule.onNodeWithText("Guide opacity: 70%").assertExists()
+    }
+
+    @Test
+    fun switchingModesKeepsFreeformEmojiAndUsesGameplayKeyInThreadPicker() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadSmallCow()
+        val settings = mutableStateOf(QuickSettingsState())
+        val freeformEmoji = EmojiRandomizer.getEmojiForColor(1, EmojiRandomizer.patternSeed(pattern.id))
+        val key = EmojiRandomizer.gameplayKey(pattern.id, pattern.usedColorIndices())
+        rule.setContent {
+            PatternEditor(pattern, quickSettings = settings.value)
+        }
+
+        rule.onNodeWithText("Thread: $freeformEmoji grass green").assertExists()
+        rule.runOnIdle {
+            settings.value = settings.value.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)
+        }
+        rule.onNodeWithText("Thread: ${key.getValue(1)} grass green").performClick()
+        rule.onNodeWithText("${key.getValue(1)} grass green").assertExists()
+        rule.onNodeWithText("${key.getValue(2)} cow light").assertExists()
+        rule.onNodeWithText("${key.getValue(2)} cow light").performClick()
+        rule.runOnIdle { settings.value = settings.value.copy(gameplayMode = GameplayMode.FREEFORM) }
+        val cowEmoji = EmojiRandomizer.getEmojiForColor(2, EmojiRandomizer.patternSeed(pattern.id))
+        rule.onNodeWithText("Thread: $cowEmoji cow light").assertExists()
+    }
+
+    @Test
+    fun splitScreenReferenceRendersTheSameKeysAsTheColorPicker() {
+        val pattern = PatternParser.parse(StringReader("""
+            {
+              "schemaVersion": 1, "id": "key-test", "revision": 1, "name": "Key test",
+              "width": 4, "height": 1,
+              "palette": [
+                {"id": "1", "name": "one", "argb": "#FF123456"},
+                {"id": "2", "name": "two", "argb": "#FF654321"}
+              ],
+              "rows": ["1x1 2x1 1x1 0x1"]
+            }
+        """.trimIndent()))
+        val showExpected = mutableStateOf(false)
+        val expectedSize = mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+        rule.setContent {
+            if (showExpected.value) {
+                val width = with(androidx.compose.ui.platform.LocalDensity.current) { expectedSize.value.width.toDp() }
+                val height = with(androidx.compose.ui.platform.LocalDensity.current) { expectedSize.value.height.toDp() }
+                PatternGrid(
+                    progress = PatternProgress(pattern),
+                    modifier = Modifier.size(width, height),
+                    guideEmojis = EmojiRandomizer.gameplayKey(pattern.id, pattern.usedColorIndices()),
+                    gridVisible = false,
+                    readOnlyMode = true,
+                )
+            } else {
+                SplitScreenPatternEditor(
+                    pattern,
+                    modifier = Modifier.size(320.dp, 240.dp),
+                    quickSettings = QuickSettingsState(gridVisible = false),
+                )
+            }
+        }
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val description = context.getString(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height)
+        val reference = rule.onAllNodesWithContentDescription(description)[0]
+        val size = reference.fetchSemanticsNode().size
+        val actual = reference.captureToImage().toPixelMap()
+        val padding = minOf(with(rule.density) { 48.dp.toPx() }, size.width / 4f, size.height / 4f)
+        val layout = fitBoard(size.width.toFloat(), size.height.toFloat(), 4, 1, padding)
+
+        rule.runOnIdle {
+            expectedSize.value = size
+            showExpected.value = true
+        }
+        val expected = rule.onAllNodesWithContentDescription(description)[0].captureToImage().toPixelMap()
+        var emojiPixels = 0
+        for (y in layout.top.toInt() until (layout.top + layout.cellSize).toInt()) {
+            for (x in layout.left.toInt() until (layout.left + 4 * layout.cellSize).toInt()) {
+                assertEquals(expected[x, y].toArgb(), actual[x, y].toArgb())
+                if (actual[x, y].toArgb() != FabricColor.toArgb()) emojiPixels++
+            }
+        }
+        org.junit.Assert.assertTrue(emojiPixels > 0)
     }
 }

@@ -324,8 +324,12 @@ occur. Fabric is not stitchable; a selected thread must match the target color.
 The thread drawer uses labeled swatches that can later be replaced with spool
 artwork. Saving is later work.
 
-In split-screen gameplay, the read-only reference shows the target pattern at
-full opacity, independently of the freeform guide opacity setting. The
+In split-screen gameplay, the read-only reference replaces target-color fills
+with a deterministic emoji key, independently of the freeform guide opacity
+setting. Each used color has a distinct key, shared with the thread picker;
+when the emoji pool is exhausted, numeric suffixes distinguish additional colors.
+Empty cells remain fabric. The reference positions its symbols using the board
+viewport transform and continues to show committed stitches. The
 interactive canvas hides target colors completely while retaining the fabric,
 grid, holes, committed stitches, and live stroke preview. Guide opacity cannot
 be adjusted in split-screen mode; switching back to freeform restores the
