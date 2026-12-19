@@ -5,6 +5,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.expressiveLightColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
@@ -25,6 +31,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
@@ -55,6 +63,33 @@ import java.util.concurrent.atomic.AtomicInteger
 class PatternEditorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun appThemeProvidesExpressiveMotionAndPreservesBundledTypography() {
+        var observedMotion: MotionScheme? = null
+        var observedTypography: Typography? = null
+        var observedPrimary = androidx.compose.ui.graphics.Color.Unspecified
+        var clicked = false
+        rule.setContent {
+            ThumbStitchTheme {
+                observedMotion = MaterialTheme.motionScheme
+                observedTypography = MaterialTheme.typography
+                observedPrimary = MaterialTheme.colorScheme.primary
+                Button(onClick = { clicked = true }) { Text("Theme action") }
+            }
+        }
+
+        rule.onNodeWithText("Theme action").performClick()
+        rule.runOnIdle {
+            val typography = requireNotNull(observedTypography)
+            assertEquals(MotionScheme.expressive(), observedMotion)
+            assertEquals(expressiveLightColorScheme().primary, observedPrimary)
+            assertEquals(FontFamily(Font(R.font.dongle_regular)), typography.bodyLarge.fontFamily)
+            assertEquals(Typography().bodyLarge.fontSize.value + 6f, typography.bodyLarge.fontSize.value, 0.001f)
+            assertEquals(Typography().bodyLarge.lineHeight.value + 6f, typography.bodyLarge.lineHeight.value, 0.001f)
+            assertTrue(clicked)
+        }
+    }
 
     @Test
     fun splitDividerAndPreviewHeightSettingStayInSyncAndRespectBounds() {
