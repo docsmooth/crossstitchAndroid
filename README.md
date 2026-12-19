@@ -1,17 +1,15 @@
 # ThumbStitch
 
-An offline Android cross-stitch prototype centered on drawing each diagonal leg,
-not tapping cells to paint. This repository currently contains the application
-static built-in heart pattern with an initially empty stitch grid, not a playable
-game. The grid can render existing semantic progress; touch input, completion
-rules, and stitch removal. Saving progress is implemented by the end-user has no 
-access to it.
+An offline Android cross-stitch game in playable testing form, centered on drawing
+each diagonal leg rather than tapping cells to paint. Players can choose built-in
+patterns, select thread colors, stitch and navigate the grid, and save and load
+progress. The game is still under development.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the ThumbStitch architecture and milestone plan.
 
 ## Build and test
 
-Install JDK 17 and the Android SDK with platform 35, and configure `ANDROID_HOME`
+Install JDK 17 and the Android SDK with platform 37.2, and configure `ANDROID_HOME`
 or an Android Studio `local.properties` file. From the repository root:
 
 ```sh
@@ -19,15 +17,28 @@ or an Android Studio `local.properties` file. From the repository root:
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/`. The minimum supported
-Android version is API 26. CI runs the same build and unit tests.
+Android version is API 26; the app targets API 37. CI runs the same build and
+unit tests. With an Android 37 emulator running, execute the instrumented UI and
+gesture tests with:
 
-The app is a single Kotlin/Compose module. Add `domain`, `input`, `rendering`,
-`persistence`, and `ui` packages under `com.docsmooth.thumbstitch` as their
-corresponding issues are implemented. The domain and recognition code must not
-depend on Android UI or Ink types. AndroidX Ink is intentionally deferred to the
-separate spike, which will select and document its version and modules.
+```sh
+ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest
+```
 
-The initial build uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21, the Compose
+Replace the serial with the intended emulator from `adb devices`. Espresso 3.7.0
+uses the input system service instead of the removed reflective
+`InputManager.getInstance` lookup used by earlier test dependencies. Android 17
+also changes its message queue for API 37 targets; the instrumented tests exercise
+the updated test stack without a compatibility opt-out. The offline app does not
+currently use app widgets or local networking, so those Android 17 target changes
+do not require migration. Compose remains on the existing BOM.
+
+The app is a single Kotlin/Compose module with `domain`, `input`, `rendering`,
+`persistence`, and `ui` packages under `com.docsmooth.thumbstitch`. The domain
+and recognition code must not depend on Android UI or Ink types. See
+[docs/INK_SPIKE.md](docs/INK_SPIKE.md) for the AndroidX Ink spike.
+
+The build uses Android Gradle Plugin 9.5.3, Kotlin 2.2.10, the Compose
 compiler plugin, and the Compose BOM 2024.12.01. Compose provides the application
 UI; AndroidX Activity hosts it; JUnit and AndroidX test libraries support unit and
 instrumented tests. Update pinned versions deliberately and validate compatibility.

@@ -12,11 +12,13 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
+import com.docsmooth.thumbstitch.MainActivity
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
 import com.docsmooth.thumbstitch.domain.CellPosition
@@ -52,9 +55,29 @@ import java.io.File
 import java.io.StringReader
 import java.util.concurrent.atomic.AtomicInteger
 
+class MainActivityNavigationTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun opensEditorAndReturnsToMainScreen() {
+        rule.onNodeWithText("Continue").performScrollTo().performClick()
+        rule.onNodeWithText("Thread:", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Quick Settings").performClick()
+        rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
+        rule.onNodeWithText("Continue").assertExists()
+    }
+}
+
 class PatternEditorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    private fun freeformColorLabel(pattern: Pattern, colorIndex: Int): String {
+        val emoji = EmojiRandomizer.getEmojiForColor(colorIndex, EmojiRandomizer.patternSeed(pattern.id))
+        val color = pattern.palette.first { it.id == colorIndex.toString() }
+        return "$emoji ${color.name}"
+    }
 
     @Test
     fun splitDividerAndPreviewHeightSettingStayInSyncAndRespectBounds() {
@@ -179,14 +202,15 @@ class PatternEditorTest {
 
     @Test
     fun heartOffersFabricAndRedAndRemembersSelection() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val red = freeformColorLabel(pattern, 1)
         rule.setContent {
-            val assets = LocalContext.current.assets
-            val pattern = remember(assets) { BuiltInPatterns(assets).loadHeart() }
             PatternEditor(pattern)
         }
 
-        rule.onNodeWithText("Thread: red").performClick()
-        rule.onNodeWithText("red").assertIsSelected()
+        rule.onNodeWithText("Thread: $red").performClick()
+        rule.onNodeWithText(red).assertIsSelected()
         rule.onNodeWithText("Fabric (not stitchable)").performClick()
         rule.onNodeWithText("Thread: Fabric (not stitchable)").performClick()
         rule.onNodeWithText("Fabric (not stitchable)").assertIsSelected()
@@ -194,27 +218,31 @@ class PatternEditorTest {
 
     @Test
     fun cowShowsItsColorsWithoutUnusedFabric() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadSmallCow()
+        val grass = freeformColorLabel(pattern, 1)
+        val cow = freeformColorLabel(pattern, 2)
         rule.setContent {
-            val assets = LocalContext.current.assets
-            val pattern = remember(assets) { BuiltInPatterns(assets).loadSmallCow() }
             PatternEditor(pattern)
         }
 
-        rule.onNodeWithText("Thread: grass green").performClick()
+        rule.onNodeWithText("Thread: $grass").performClick()
         rule.onNodeWithText("Fabric (not stitchable)").assertDoesNotExist()
-        rule.onNodeWithText("cow light").performClick()
-        rule.onNodeWithText("Thread: cow light").performClick()
-        rule.onNodeWithText("cow light").assertIsSelected()
+        rule.onNodeWithText(cow).performClick()
+        rule.onNodeWithText("Thread: $cow").performClick()
+        rule.onNodeWithText(cow).assertIsSelected()
     }
 
     @Test
     fun editorRestoresAndSavesAcrossRecreation() {
         val generation = mutableIntStateOf(0)
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val red = freeformColorLabel(pattern, 1)
         lateinit var directory: File
         rule.setContent {
             val context = LocalContext.current
             directory = remember { File(context.cacheDir, "progress-test-${System.nanoTime()}").apply { mkdirs() } }
-            val pattern = remember { BuiltInPatterns(context.assets).loadHeart() }
             val repository = remember { LocalProgressRepository(directory) }
             remember {
                 repository.save(
@@ -228,7 +256,7 @@ class PatternEditorTest {
         }
 
         try {
-            rule.onNodeWithText("Thread: red").performClick()
+            rule.onNodeWithText("Thread: $red").performClick()
             rule.onNodeWithText("Fabric (not stitchable)").performClick()
             rule.runOnIdle { generation.intValue++ }
             rule.onNodeWithText("Thread: Fabric (not stitchable)").assertExists()
@@ -271,6 +299,9 @@ class PatternEditorTest {
     fun failedSaveIsRetriedWithoutAnotherEdit() {
         val attempts = AtomicInteger()
         var saved: SavedProgress? = null
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val red = freeformColorLabel(pattern, 1)
         val repository = object : ProgressRepository {
             override fun load(pattern: Pattern): SavedProgress? = null
             override fun save(state: SavedProgress) {
@@ -279,11 +310,9 @@ class PatternEditorTest {
             }
         }
         rule.setContent {
-            val assets = LocalContext.current.assets
-            val pattern = remember(assets) { BuiltInPatterns(assets).loadHeart() }
             PatternEditor(pattern, repository = repository)
         }
-        rule.onNodeWithText("Thread: red").performClick()
+        rule.onNodeWithText("Thread: $red").performClick()
         rule.onNodeWithText("Fabric (not stitchable)").performClick()
         rule.waitUntil(timeoutMillis = 10_000) { attempts.get() >= 2 }
         rule.runOnIdle {
@@ -378,7 +407,7 @@ class PatternEditorTest {
         }
 
         rule.onNodeWithText("Guide opacity: 70%").assertExists()
-        rule.onNodeWithText("Split-Screen with Emoji Key").performClick()
+        rule.onNodeWithText("Gameplay").performClick()
         rule.onNodeWithText("Guide opacity:", substring = true).assertDoesNotExist()
         rule.onAllNodesWithText("Freeform")[0].performClick()
         rule.onNodeWithText("Guide opacity: 70%").assertExists()
