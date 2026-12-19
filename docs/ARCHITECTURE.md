@@ -103,6 +103,11 @@ Reasons:
 - Native Android input and haptics are directly available.
 - It keeps the project conventional for Android tooling and GitHub Copilot-assisted development.
 
+The application UI uses Material 3 Expressive through `ThumbStitchTheme`, with
+the bundled Dongle typography and Material's expressive color and motion
+defaults. Material components inherit that theme; the custom board, pattern
+colors, stitching rules, and saved progress remain independent of it.
+
 ### 4.2 Ink input/rendering
 
 Use **AndroidX Ink (`androidx.ink`)** for low-latency in-progress stroke capture/rendering where it materially improves the feel of the finger-following thread preview.

@@ -1,6 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -37,7 +37,7 @@ private val thumbStitchTypography = Typography(
 
 @Composable
 fun ThumbStitchTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
+    MaterialExpressiveTheme(
         typography = thumbStitchTypography,
         content = content,
     )
