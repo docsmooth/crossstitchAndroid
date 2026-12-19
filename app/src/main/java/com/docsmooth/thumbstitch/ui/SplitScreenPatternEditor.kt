@@ -1,6 +1,9 @@
 package com.docsmooth.thumbstitch.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +23,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
+import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
@@ -120,12 +132,26 @@ fun SplitScreenPatternEditor(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    var patternHeight by remember(pattern) { mutableStateOf(splitScreenConfig.patternViewHeight) }
+    LaunchedEffect(splitScreenConfig.patternViewHeight) {
+        patternHeight = splitScreenConfig.patternViewHeight
+    }
+    val dividerHeight = 48.dp
+    val dividerPixels = with(LocalDensity.current) { dividerHeight.toPx() }
+    var contentHeight by remember { mutableStateOf(0f) }
+    val dividerDescription = stringResource(R.string.split_screen_divider)
+    fun updatePatternHeight(value: Float) {
+        val height = value.coerceIn(splitScreenHeightRange)
+        patternHeight = height
+        onQuickSettingsChange(quickSettings.copy(splitScreenConfig = splitScreenConfig.copy(patternViewHeight = height)))
+    }
+
+    Column(modifier = modifier.fillMaxSize().onSizeChanged { contentHeight = it.height.toFloat() }) {
         // Top: pattern preview (read-only)
         PatternGrid(
             progress = progress,
             modifier = Modifier
-                .weight(1f)
+                .weight(patternHeight)
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
             previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
@@ -140,20 +166,33 @@ fun SplitScreenPatternEditor(
             onRemovalResult = {},
         )
         
-        // Horizontal divider
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .padding(horizontal = 8.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant)
-        )
+                .height(dividerHeight)
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    state = rememberDraggableState { delta ->
+                        val availableHeight = contentHeight - dividerPixels
+                        if (availableHeight > 0f) updatePatternHeight(patternHeight + delta / availableHeight)
+                    },
+                )
+                .semantics {
+                    contentDescription = dividerDescription
+                    progressBarRangeInfo = ProgressBarRangeInfo(patternHeight, splitScreenHeightRange)
+                    setProgress { updatePatternHeight(it); true }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp)
+                .background(MaterialTheme.colorScheme.outlineVariant))
+        }
         
         // Bottom: canvas (interactive)
         PatternGrid(
             progress = progress,
             modifier = Modifier
-                .weight(1f)
+                .weight(1f - patternHeight)
                 .fillMaxWidth()
                 .padding(top = 8.dp),
             previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,

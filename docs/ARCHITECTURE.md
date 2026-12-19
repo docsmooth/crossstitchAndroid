@@ -329,7 +329,12 @@ with a deterministic emoji key, independently of the freeform guide opacity
 setting. Each used color has a distinct key, shared with the thread picker;
 when the emoji pool is exhausted, numeric suffixes distinguish additional colors.
 Empty cells remain fabric. The reference positions its symbols using the board
-viewport transform and continues to show committed stitches. The
+viewport transform and continues to show committed stitches. Its two-finger pan
+and pinch-to-zoom are independent of the interactive canvas and never edit
+progress or thread selection. Drag the divider or use the preview-height slider
+in Quick Settings to resize the two areas; the preview occupies 30% to 70% of
+the space available to the boards (excluding the divider). The setting is held
+in screen state, not saved between sessions. The
 interactive canvas hides target colors completely while retaining the fabric,
 grid, holes, committed stitches, and live stroke preview. Guide opacity cannot
 be adjusted in split-screen mode; switching back to freeform restores the

@@ -70,7 +70,7 @@ fun PatternGrid(
     val border = with(density) { 48.dp.toPx() }
     val textMeasurer = rememberTextMeasurer()
 
-    val inputModifier = Modifier.pointerInput(pattern, border, removerMode) {
+    val inputModifier = Modifier.pointerInput(pattern, border, removerMode, readOnlyMode) {
         awaitEachGesture {
             val down = awaitFirstDown()
             val width = size.width.toFloat()
@@ -79,7 +79,9 @@ fun PatternGrid(
             val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
             if (layout.cellSize <= 0f) return@awaitEachGesture
             viewport = viewport.bounded(layout, pattern.width, pattern.height, width, height, padding)
-            val controller = if (removerMode) {
+            val controller = if (readOnlyMode) {
+                null
+            } else if (removerMode) {
                 val activeConfig = currentRemoverConfig
                 LiveRemoverController(
                     transform = viewport.transform(layout, pattern.width, pattern.height),
@@ -98,7 +100,7 @@ fun PatternGrid(
                     onResult = { currentOnResult(it) },
                 )
             }
-            controller.onStrokeStarted(StrokeSample(down.position.x, down.position.y, down.uptimeMillis))
+            controller?.onStrokeStarted(StrokeSample(down.position.x, down.position.y, down.uptimeMillis))
             val primary = down.id
             var navigating = false
             try {
@@ -106,7 +108,7 @@ fun PatternGrid(
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == primary }
                     if (!navigating && event.changes.any { it.id != primary && it.pressed }) {
-                        controller.onStrokeCancelled()
+                        controller?.onStrokeCancelled()
                         navigating = true
                     }
                     if (navigating) {
@@ -125,24 +127,24 @@ fun PatternGrid(
                         continue
                     }
                     if (change == null || change.isConsumed) {
-                        controller.onStrokeCancelled()
+                        controller?.onStrokeCancelled()
                         return@awaitEachGesture
                     }
                     change.consume()
                     val sample = StrokeSample(change.position.x, change.position.y, change.uptimeMillis)
                     if (!change.pressed) {
-                        controller.onStrokeFinished(sample)
+                        controller?.onStrokeFinished(sample)
                         return@awaitEachGesture
                     }
-                    controller.onStrokeMoved(sample)
+                    controller?.onStrokeMoved(sample)
                 }
             } finally {
-                controller.onStrokeCancelled()
+                controller?.onStrokeCancelled()
             }
         }
     }
 
-    Canvas(modifier = modifier.clipToBounds().then(if (readOnlyMode) Modifier else inputModifier).semantics { contentDescription = description }) {
+    Canvas(modifier = modifier.clipToBounds().then(inputModifier).semantics { contentDescription = description }) {
         val padding = minOf(border, size.width / 4f, size.height / 4f)
         val layout = fitBoard(size.width, size.height, pattern.width, pattern.height, padding)
         if (layout.cellSize <= 0f) return@Canvas

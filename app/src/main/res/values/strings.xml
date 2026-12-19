@@ -5,6 +5,7 @@
     <string name="brand_tagline">A calmer, brighter place to stitch.</string>
     <string name="welcome">ThumbStitch is ready for its first stitching prototype.</string>
     <string name="pattern_grid_description">%1$s pattern, %2$d columns by %3$d rows</string>
+    <string name="split_screen_divider">Pattern preview height</string>
     <string name="thread_color_button">Thread: %1$s</string>
     <string name="thread_colors_title">Thread colors</string>
     <string name="fabric_color">Fabric (not stitchable)</string>

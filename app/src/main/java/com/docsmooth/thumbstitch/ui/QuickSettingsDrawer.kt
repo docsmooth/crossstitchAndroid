@@ -156,7 +156,7 @@ private fun MainSettingsContent(
             label = "Pattern Preview Height",
             value = state.splitScreenConfig.patternViewHeight,
             displayValue = "${(state.splitScreenConfig.patternViewHeight * 100).toInt()}%",
-            range = 0.3f..0.7f,
+            range = splitScreenHeightRange,
             onValueChange = { 
                 onStateChange(state.copy(
                     splitScreenConfig = state.splitScreenConfig.copy(patternViewHeight = it)
