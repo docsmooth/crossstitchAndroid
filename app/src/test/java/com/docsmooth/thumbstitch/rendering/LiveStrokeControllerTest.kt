@@ -2,6 +2,7 @@ package com.docsmooth.thumbstitch.rendering
 
 import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.GridIntersection
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.domain.StitchRecognizer
@@ -141,7 +142,7 @@ class LiveStrokeControllerTest {
     }
 
     @Test
-    fun freeformStepsMultiCellStraightAndNonCollinearStrokesAcrossCells() {
+    fun freeformRecognizesOneLongStitchFromDownAndUpEndpoints() {
         val config = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig()
         val freeformResults = mutableListOf<StrokeRecognitionResult>()
         val freeform = LiveStrokeController(
@@ -152,44 +153,52 @@ class LiveStrokeControllerTest {
             onResult = { freeformResults += it },
         )
 
-        // 3-cell diagonal from (0,0) to (3,3)
-        freeform.onStrokeStarted(s(0f, 0f))
-        freeform.onStrokeFinished(s(30f, 30f))
-        assertEquals(
-            listOf(
-                StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.BACKSLASH),
-                StrokeRecognitionResult.Accepted(CellPosition(1, 1), StitchConnection.BACKSLASH),
-                StrokeRecognitionResult.Accepted(CellPosition(2, 2), StitchConnection.BACKSLASH),
-            ),
-            freeformResults,
+        val cases = listOf(
+            GridIntersection(0, 0) to GridIntersection(0, 3),
+            GridIntersection(3, 1) to GridIntersection(0, 1),
+            GridIntersection(0, 0) to GridIntersection(3, 3),
+            GridIntersection(0, 0) to GridIntersection(1, 2),
         )
+        for ((start, end) in cases) {
+            freeform.onStrokeStarted(s(start.column * 10f, start.row * 10f))
+            freeform.onStrokeMoved(s(30f, 20f))
+            assertTrue(freeformResults.isEmpty())
+            freeform.onStrokeFinished(s(end.column * 10f, end.row * 10f))
+            assertEquals(StrokeRecognitionResult.AcceptedLong(start, end), freeformResults.single())
+            freeformResults.clear()
+        }
+    }
 
-        freeformResults.clear()
-        // 3-cell horizontal along top border from (0,0) to (3,0)
-        freeform.onStrokeStarted(s(0f, 0f))
-        freeform.onStrokeFinished(s(30f, 0f))
-        assertEquals(
-            listOf(
-                StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.TOP),
-                StrokeRecognitionResult.Accepted(CellPosition(0, 1), StitchConnection.TOP),
-                StrokeRecognitionResult.Accepted(CellPosition(0, 2), StitchConnection.TOP),
-            ),
-            freeformResults,
+    @Test
+    fun longStitchesStillRequireValidEndpointsAndMinimumTraversal() {
+        val config = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig()
+            .copy(minimumTraversal = 0.9f)
+        val freeform = LiveStrokeController(
+            transform, recognizer = StitchRecognizer(config), config = config,
+            onPreviewChanged = {}, onResult = { results += it },
         )
+        freeform.onStrokeStarted(s(4f, 0f))
+        freeform.onStrokeFinished(s(16f, 0f))
+        assertEquals(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT), results.single())
+        results.clear()
+        freeform.onStrokeStarted(s(0f, 0f))
+        freeform.onStrokeFinished(s(Float.NaN, 0f))
+        assertEquals(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER), results.single())
+    }
 
-        freeformResults.clear()
-        // Non-collinear (0,0) -> (2,1) steps via diagonal + edge
+    @Test
+    fun cellConnectionFiltersDoNotDisallowLongStitches() {
+        val config = StitchValidationPolicy(StitchAcceptancePolicy.FREEFORM).geometryConfig()
+            .copy(allowedConnections = setOf(StitchConnection.TOP))
+        val freeform = LiveStrokeController(
+            transform, recognizer = StitchRecognizer(config), config = config,
+            onPreviewChanged = {}, onResult = { results += it },
+        )
         freeform.onStrokeStarted(s(0f, 0f))
         freeform.onStrokeFinished(s(20f, 10f))
-        assertEquals(2, freeformResults.size)
-        assertTrue(freeformResults.all { it is StrokeRecognitionResult.Accepted })
         assertEquals(
-            StrokeRecognitionResult.Accepted(CellPosition(0, 0), StitchConnection.BACKSLASH),
-            freeformResults[0],
-        )
-        assertEquals(
-            StrokeRecognitionResult.Accepted(CellPosition(0, 1), StitchConnection.BOTTOM),
-            freeformResults[1],
+            StrokeRecognitionResult.AcceptedLong(GridIntersection(0, 0), GridIntersection(1, 2)),
+            results.single(),
         )
     }
 

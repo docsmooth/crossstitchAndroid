@@ -199,6 +199,12 @@ combinations can be represented. Representation is not a judgment of whether
 a cell is correct or whether a gesture is allowed; those are separate policies.
 Do not store raw freehand geometry as authoritative stitch state.
 
+Freeform also stores a long stitch as one colored connection between two
+distinct board holes whose row or column differs by more than one. Its endpoints
+are unordered; repeating it in reverse with the same color does not add another
+stitch. Long stitches do not contribute to cell completion. They remain
+independent of cell-owned stitches and can overlap them.
+
 In physical cross-stitch, the needle passes through shared holes and travels
 along the back of the fabric between visible diagonal legs. This informs the
 geometry, but the prototype models only visible front-side thread, not the
@@ -240,18 +246,19 @@ Pressure may be captured when available, but it must not affect MVP correctness 
 
 ### 8.2 Recognition algorithm
 
-A first implementation should intentionally be geometric rather than ML-based.
+The current recognizer is geometric. Pointer down selects a nearby hole and
+starts a finger-following preview; pointer up selects the ending hole. Movement
+between them does not create intermediate stitches. A second pointer cancels the
+candidate for navigation. Endpoints must meet the configured corner tolerance and
+minimum traversal, and a same-hole gesture is rejected.
 
-1. On pointer down, identify the candidate cell and nearest corner.
-2. Record movement while rendering a transient thread preview.
-3. If a second pointer appears, cancel the candidate.
-4. On pointer up, determine nearest ending corner.
-5. Reject if start/end are not opposite corners.
-6. Reject if traversal distance is below threshold.
-7. Classify opposite corners as `/` or `\`.
-8. Optionally calculate path deviation from the ideal diagonal and reject extreme detours.
-9. Ask the game domain whether the classified leg is currently legal.
-10. If accepted, commit the semantic stitch leg and animate/snap rendering to canonical geometry.
+Single-cell endpoints are classified into the two diagonals or four edges and
+filtered by the configured allowed connections. Freeform accepts a long stitch
+between any two valid holes outside a single cell, regardless of those cell
+connection filters. It produces one straight thread, not a series of stitches.
+Strict Assist currently accepts only single-cell diagonals because the current
+pattern describes full X stitches. Future pattern-defined stitches may include
+other shapes and lengths; Strict Assist should then follow the pattern.
 
 ### 8.3 Recognition result
 
@@ -262,14 +269,19 @@ sealed interface StrokeRecognitionResult {
         val connection: StitchConnection
     ) : StrokeRecognitionResult
 
+    data class AcceptedLong(
+        val start: GridIntersection,
+        val end: GridIntersection
+    ) : StrokeRecognitionResult
+
     data class Rejected(val reason: RejectReason) : StrokeRecognitionResult
 
     data object Cancelled : StrokeRecognitionResult
 }
 ```
 
-The recognizer reports geometry only: `connection` is one of the two diagonal
-`StitchConnection` values. It does not choose a thread color, compare against
+The recognizer reports geometry only: a cell `connection` can be a diagonal or
+an edge; a long result contains its two board holes. It does not choose a thread color, compare against
 the pattern target, or decide whether a repeated or wrong-color leg is legal.
 Those are game-policy decisions over `Pattern` and `PatternProgress`, kept
 outside recognition so the geometric unit tests remain independent of UI and
@@ -305,6 +317,7 @@ run-encoded target color hints on the fabric, grid intersections as holes, and
 the connections in sparse progress using each stitched cell's own color.
 Cell-owned connections are drawn in row-major cell order and connection enum
 order, including coincident edges; drawing does not change or assess progress.
+Long stitches are then drawn as single straight segments between their holes.
 The built-in small cow starts with empty in-memory progress. The thread drawer
 lists only colors used by the loaded pattern, including fabric when empty cells
 occur. Fabric is not stitchable; a selected thread must match the target color.
@@ -328,6 +341,9 @@ tolerance controls plus the allowed stitch connection choices.
 When completed-cell protection is enabled, it protects the two diagonal
 connections forming a completed `X`; extra freeform edge connections in that
 cell remain removable. Disabling protection allows removal of the diagonals too.
+The remover still uses an unanchored swipe; a crossed long stitch is removed
+as a whole, including when a swipe removes multiple stitches. Completed-cell
+protection applies to the cell's diagonal connections, not to long stitches.
 
 The launch screen is a pattern hub. It offers Continue stitching, pattern
 selection from the built-in pattern loader, and explicit save/load actions
@@ -389,12 +405,15 @@ A simple local persistence implementation is sufficient initially. Prefer a repo
 
 The local progress repository stores one atomic app-private JSON file per pattern
 ID and revision, with the SHA-256 of the UTF-8 ID and the revision in the
-filename. Save schema version 1 contains `schemaVersion`, `patternId`,
+filename. Save schema version 2 contains `schemaVersion`, `patternId`,
 `patternRevision`, nullable `selectedColorId` (null means fabric), and a sparse
 `cells` array. Each cell has zero-based `row` and `column`, `colorId`, and a
 nonempty `connections` array using the stable names `BACKSLASH`, `SLASH`, `TOP`,
 `BOTTOM`, `LEFT`, and `RIGHT`. Pattern revision and save schema version are
-independent. Unknown versions, invalid cells, or mismatched identities are
+independent. Version 2 also has a `longStitches` array whose entries contain
+`startRow`, `startColumn`, `endRow`, `endColumn`, and `colorId`. Version 1 saves
+remain readable and have no long stitches; saves are written as version 2.
+Unknown versions, invalid cells or long stitches, or mismatched identities are
 rejected without overwriting the save; a different pattern revision has its own
 file. Changes to stitched connections or selected color are saved immediately,
 including the final leg completing one color in a row; partial rows are saved too.

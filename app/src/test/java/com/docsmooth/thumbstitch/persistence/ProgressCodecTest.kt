@@ -1,6 +1,7 @@
 package com.docsmooth.thumbstitch.persistence
 
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.GridIntersection
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -20,6 +21,39 @@ class ProgressCodecTest {
         listOf(PatternColor("1", "Red", 0), PatternColor("2", "Blue", 0)),
         listOf(PatternRow(intArrayOf(1, 2)), PatternRow(intArrayOf(0, 2))),
     )
+
+    @Test
+    fun readsLegacySaveAndRoundTripsLongStitches() {
+        val legacy = """{"schemaVersion":1,"patternId":"test","patternRevision":2,"selectedColorId":"1","cells":[]}"""
+        val old = ProgressCodec.read(pattern, StringReader(legacy))
+        assertEquals(emptySet<Any>(), old.progress.longStitches)
+        val progress = old.progress.withLongStitch(GridIntersection(0, 0), GridIntersection(2, 1), "1")
+        assertEquals(1, progress.longStitches.size)
+        val output = StringWriter()
+        ProgressCodec.write(old.copy(progress = progress), output)
+        val restored = ProgressCodec.read(pattern, StringReader(output.toString()))
+        assertEquals(progress.longStitches, restored.progress.longStitches)
+        assertEquals("1", restored.selectedColorId)
+    }
+
+    @Test
+    fun rejectsInvalidLongStitchesAndIncompleteVersionTwoSaves() {
+        val stitch = """{"startRow":0,"startColumn":0,"endRow":2,"endColumn":1,"colorId":"1"}"""
+        val valid = """{"schemaVersion":2,"patternId":"test","patternRevision":2,"selectedColorId":null,"cells":[],"longStitches":[$stitch]}"""
+        val invalid = listOf(
+            valid.replace(""","longStitches":[$stitch]""", ""),
+            valid.replace(""""endRow":2""", """"endRow":3"""),
+            valid.replace(""""endRow":2""", """"endRow":1"""),
+            valid.replace(""""colorId":"1"""", """"colorId":"missing""""),
+            valid.replace(stitch, "$stitch,$stitch"),
+            valid.replace(""""schemaVersion":2""", """"schemaVersion":1"""),
+        )
+        invalid.forEach { json ->
+            assertThrows(json, InvalidProgressException::class.java) {
+                ProgressCodec.read(pattern, StringReader(json))
+            }
+        }
+    }
 
     @Test
     fun roundTripPreservesAllConnectionsColorsAndFabricSelection() {
@@ -81,7 +115,7 @@ class ProgressCodecTest {
         val cell = """{"row":0,"column":1,"colorId":"1","connections":["SLASH"]}"""
         val valid = """{"schemaVersion":1,"patternId":"test","patternRevision":2,"selectedColorId":null,"cells":[$cell]}"""
         val invalid = listOf(
-            valid.replace(""""schemaVersion":1""", """"schemaVersion":2"""),
+            valid.replace(""""schemaVersion":1""", """"schemaVersion":3"""),
             valid.replace(""""patternId":"test"""", """"patternId":"other""""),
             valid.replace(""""patternRevision":2""", """"patternRevision":1"""),
             valid.replace(""""selectedColorId":null""", """"selectedColorId":"missing""""),

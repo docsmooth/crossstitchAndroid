@@ -12,13 +12,12 @@ class QuickSettingsStateTest {
     fun strictAssistRestrictsStitchesToDiagonalsAndSingleCells() {
         val state = QuickSettingsState(
             acceptancePolicy = StitchAcceptancePolicy.STRICT_ASSIST,
-            allowMultipleCells = true,
             allowedConnections = StitchConnection.entries.toSet(),
         )
 
         val config = state.recognizerConfig()
 
-        assertFalse(config.allowMultipleCells)
+        assertFalse(config.allowLongStitches)
         assertEquals(
             setOf(StitchConnection.SLASH, StitchConnection.BACKSLASH),
             config.allowedConnections,
@@ -26,16 +25,15 @@ class QuickSettingsStateTest {
     }
 
     @Test
-    fun freeformRetainsConfiguredConnectionsAndMultipleCells() {
+    fun freeformRetainsConfiguredConnectionsAndAllowsLongStitches() {
         val state = QuickSettingsState(
             acceptancePolicy = StitchAcceptancePolicy.FREEFORM,
-            allowMultipleCells = true,
             allowedConnections = setOf(StitchConnection.TOP),
         )
 
         val config = state.recognizerConfig()
 
-        assertTrue(config.allowMultipleCells)
+        assertTrue(config.allowLongStitches)
         assertEquals(setOf(StitchConnection.TOP), config.allowedConnections)
     }
 }

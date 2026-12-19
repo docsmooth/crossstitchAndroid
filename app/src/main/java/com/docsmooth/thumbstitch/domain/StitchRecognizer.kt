@@ -17,6 +17,8 @@ sealed interface StrokeRecognitionResult {
         val connection: StitchConnection,
     ) : StrokeRecognitionResult
 
+    data class AcceptedLong(val start: GridIntersection, val end: GridIntersection) : StrokeRecognitionResult
+
     data class Rejected(val reason: StrokeRejectionReason) : StrokeRecognitionResult
 
     data object Cancelled : StrokeRecognitionResult
@@ -33,7 +35,7 @@ data class StitchRecognizerConfig(
     val cornerTolerance: Float = DEFAULT_CORNER_TOLERANCE,
     val minimumTraversal: Float = DEFAULT_MINIMUM_TRAVERSAL,
     val snapDistance: Float = DEFAULT_SNAP_DISTANCE,
-    val allowMultipleCells: Boolean = DEFAULT_ALLOW_MULTIPLE_CELLS,
+    val allowLongStitches: Boolean = false,
     val allowedConnections: Set<StitchConnection> = DEFAULT_ALLOWED_CONNECTIONS,
 ) {
     init {
@@ -47,7 +49,6 @@ data class StitchRecognizerConfig(
         const val DEFAULT_CORNER_TOLERANCE = 0.30f
         const val DEFAULT_MINIMUM_TRAVERSAL = 0.70f
         const val DEFAULT_SNAP_DISTANCE = 0.30f
-        const val DEFAULT_ALLOW_MULTIPLE_CELLS = false
         val DEFAULT_ALLOWED_CONNECTIONS = setOf(StitchConnection.SLASH, StitchConnection.BACKSLASH)
     }
 }
@@ -57,7 +58,7 @@ class StitchRecognizer(
 ) {
     fun recognize(candidate: StrokeCandidate): StrokeRecognitionResult {
         if (candidate.cancelled) return StrokeRecognitionResult.Cancelled
-        if (!config.allowMultipleCells && candidate.crossesMultipleCells) {
+        if (candidate.crossesMultipleCells) {
             return StrokeRecognitionResult.Rejected(StrokeRejectionReason.CROSSES_MULTIPLE_CELLS)
         }
         if (candidate.points.size < 2) {

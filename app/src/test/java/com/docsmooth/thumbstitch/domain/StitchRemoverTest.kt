@@ -8,6 +8,53 @@ class StitchRemoverTest {
     private val remover = StitchRemover()
 
     @Test
+    fun removesLongStitchAsOneAndKeepsExistingCellStitch() {
+        val cell = CellPosition(1, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(cell, StitchConnection.BACKSLASH, "1")
+            .withLongStitch(GridIntersection(0, 0), GridIntersection(0, 2), "1")
+        val result = remover.recognize(BoardPoint(0.5f, -0.5f), BoardPoint(0.5f, 2f), progress)
+        assertEquals(RemovalResult.RemovedLong(progress.longStitches.single()), result)
+        val updated = progress.withoutRemovals(result)
+        assertTrue(updated.longStitches.isEmpty())
+        assertEquals(progress.cellAt(cell)?.connections, updated.cellAt(cell)?.connections)
+    }
+
+    @Test
+    fun removeAllHandlesLongAndCellStitchesInSwipeOrder() {
+        val cell = CellPosition(1, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(cell, StitchConnection.BACKSLASH, "1")
+            .withLongStitch(GridIntersection(0, 0), GridIntersection(0, 2), "1")
+        val result = StitchRemover(StitchRemoverConfig(removeOnePerStroke = false))
+            .recognize(BoardPoint(0.5f, -0.5f), BoardPoint(0.5f, 2f), progress)
+        assertEquals(
+            RemovalResult.RemovedMultiple(
+                listOf(
+                    RemovalResult.RemovedLong(progress.longStitches.single()),
+                    RemovalResult.Removed(cell, StitchConnection.BACKSLASH, "1"),
+                ),
+            ),
+            result,
+        )
+        val updated = progress.withoutRemovals(result)
+        assertTrue(updated.longStitches.isEmpty())
+        assertTrue(updated.cells.isEmpty())
+    }
+
+    @Test
+    fun completedCellProtectionDoesNotProtectOverlappingLongStitch() {
+        val cell = CellPosition(0, 0)
+        val progress = PatternProgress(testPattern())
+            .withStitch(cell, StitchConnection.BACKSLASH, "1")
+            .withStitch(cell, StitchConnection.SLASH, "1")
+            .withLongStitch(GridIntersection(0, 0), GridIntersection(2, 2), "1")
+        val result = remover.recognize(BoardPoint(0.5f, 0f), BoardPoint(0.5f, 1f), progress)
+        assertEquals(RemovalResult.RemovedLong(progress.longStitches.single()), result)
+        assertTrue(progress.withoutRemovals(result).isCellComplete(cell))
+    }
+
+    @Test
     fun removesStitchCrossedPerpendicularlyOrVertically() {
         val position = CellPosition(0, 0)
         val progress = PatternProgress(testPattern()).withStitch(
