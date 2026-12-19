@@ -70,7 +70,7 @@ fun LaunchScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Image(
-                painter = painterResource(R.mipmap.ic_launcher),
+                painter = painterResource(R.drawable.thumbstitch_brand),
                 contentDescription = stringResource(R.string.brand_icon_description),
                 modifier = Modifier.size(96.dp),
             )

@@ -1,6 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
-import android.graphics.BitmapFactory
+import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,8 +73,8 @@ class MainActivityNavigationTest {
     @Test
     fun mainScreenShowsBrandIconAndKeepsWordmarkOnOneLine() {
         rule.onNodeWithContentDescription("ThumbStitch app icon").assertExists()
-        val icon = BitmapFactory.decodeResource(rule.activity.resources, R.mipmap.ic_launcher)
-        assertEquals(android.graphics.Color.rgb(104, 70, 161), icon.getPixel(0, 0))
+        assertTrue(rule.activity.getDrawable(R.mipmap.ic_launcher) is AdaptiveIconDrawable)
+        assertTrue(rule.activity.getDrawable(R.mipmap.ic_launcher_round) is AdaptiveIconDrawable)
         val textLayoutResults = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText("ThumbStitch")
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
