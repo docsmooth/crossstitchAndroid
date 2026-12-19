@@ -2,16 +2,18 @@ package com.docsmooth.thumbstitch.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,9 +22,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.persistence.SavedProgress
@@ -48,46 +58,84 @@ fun LaunchScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(stringResource(R.string.app_name))
-        Text(stringResource(R.string.pattern_hub_tagline))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandWordmark()
+            }
+            Text(
+                stringResource(R.string.brand_tagline),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 40.sp,
+                    lineHeight = 44.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                textAlign = TextAlign.Center,
+            )
+        }
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.continue_stitching))
-                Text(stringResource(R.string.selected_pattern, selectedPattern.name))
+                Text(
+                    stringResource(R.string.continue_stitching),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 26.sp),
+                )
+                Text(
+                    stringResource(R.string.selected_pattern, selectedPattern.name),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 24.sp),
+                )
                 StatusPreviewPlaceholder()
                 LinearProgressIndicator(
                     progress = { progressFraction(savedProgress, selectedPattern) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.continue_button))
+                    MenuButtonLabel(stringResource(R.string.continue_button))
                 }
             }
         }
-        OutlinedButton(
-            onClick = { showPatternChooser = true },
+        Column(
             modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.choose_pattern))
-        }
-        OutlinedButton(
-            onClick = onSave,
-            enabled = savedProgress != null,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.save_progress))
-        }
-        OutlinedButton(onClick = onLoad, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.load_progress))
+            Text(
+                stringResource(R.string.pattern_hub_tagline),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 28.sp),
+                textAlign = TextAlign.Center,
+            )
+            OutlinedButton(
+                onClick = { showPatternChooser = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MenuButtonLabel(stringResource(R.string.choose_pattern))
+            }
+            OutlinedButton(
+                onClick = onSave,
+                enabled = savedProgress != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MenuButtonLabel(stringResource(R.string.save_progress))
+            }
+            OutlinedButton(onClick = onLoad, modifier = Modifier.fillMaxWidth()) {
+                MenuButtonLabel(stringResource(R.string.load_progress))
+            }
         }
         OutlinedButton(
             onClick = { showSettings = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(R.string.settings))
+            MenuButtonLabel(stringResource(R.string.settings))
         }
     }
 
@@ -97,7 +145,10 @@ fun LaunchScreen(
                 modifier = Modifier.fillMaxWidth().padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.choose_pattern))
+                Text(
+                    stringResource(R.string.choose_pattern),
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp),
+                )
                 patterns.forEach { pattern ->
                     Button(
                         onClick = {
@@ -106,7 +157,7 @@ fun LaunchScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(pattern.name)
+                        MenuButtonLabel(pattern.name)
                     }
                 }
                 if (showSettings) {
@@ -121,6 +172,30 @@ fun LaunchScreen(
             }
         }
     }
+}
+
+@Composable
+private fun BrandWordmark() {
+    val thumb = stringResource(R.string.brand_thumb)
+    val stitch = stringResource(R.string.brand_stitch)
+    val wordmark = buildAnnotatedString {
+        withStyle(SpanStyle(color = Color.Black)) { append(thumb) }
+        withStyle(SpanStyle(color = thumbStitchPurple)) { append(stitch) }
+    }
+
+    Text(
+        text = wordmark,
+        style = MaterialTheme.typography.displaySmall.copy(
+            fontSize = 96.sp,
+            lineHeight = 104.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+    )
+}
+
+@Composable
+private fun MenuButtonLabel(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium.copy(fontSize = 26.sp))
 }
 
 @Composable

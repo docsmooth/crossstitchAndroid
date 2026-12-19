@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,12 +18,13 @@ import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.ui.LaunchScreen
 import com.docsmooth.thumbstitch.ui.PatternScreen
 import com.docsmooth.thumbstitch.ui.QuickSettingsState
+import com.docsmooth.thumbstitch.ui.ThumbStitchTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            ThumbStitchTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val context = LocalContext.current
                     val patterns = remember(context) {

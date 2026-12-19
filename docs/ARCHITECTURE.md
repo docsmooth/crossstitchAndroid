@@ -340,6 +340,11 @@ haptics, sound, grid visibility, and (in freeform mode) guide opacity, plus an A
 action for less-frequent preferences. Quick settings are held by the screen
 as UI state and passed into the board renderer; haptics and sound remain
 available settings until their runtime effects are implemented.
+The split-screen emoji-key mode is labeled “Gameplay” and appears before
+“Freeform” in its mode chooser. Quick Settings uses a centered purple 42 sp
+title, 36 sp bold section headings, and 34 sp control labels. Radio and
+switch rows retain 48 dp minimum targets, with 16 dp spacing after radio
+buttons; slider-row padding is kept compact.
 The drawer's Advanced settings level contains remover traversal and angle
 tolerance controls plus the allowed stitch connection choices.
 When completed-cell protection is enabled, it protects the two diagonal
@@ -349,7 +354,16 @@ The remover still uses an unanchored swipe; a crossed long stitch is removed
 as a whole, including when a swipe removes multiple stitches. Completed-cell
 protection applies to the cell's diagonal connections, not to long stitches.
 
-The launch screen is a pattern hub. It offers Continue stitching, pattern
+The launch screen is a pattern hub. App text uses the bundled Dongle font so
+the typography is available offline; Material typography is 6 sp larger than
+its default sizes. The 96 sp ThumbStitch wordmark renders “Thumb” in black and
+“Stitch” in the brand purple `#6846A1`, matching the checked-in gear icon. The
+wordmark is centered in a full-width row to accommodate the future leading icon,
+with “A calmer, brighter place to stitch.” centered below in gray at 40 sp.
+“Pick a pattern, make it yours.” is centered above the pattern chooser and
+save/load actions.
+
+The hub offers Continue stitching, pattern
 selection from the built-in pattern loader, and explicit save/load actions
 through the local progress repository. Import and export are intentionally
 deferred.
