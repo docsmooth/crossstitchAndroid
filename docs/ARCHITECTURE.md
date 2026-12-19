@@ -368,8 +368,9 @@ The launch screen is a pattern hub. App text uses the bundled Dongle font so
 the typography is available offline; Material typography is 6 sp larger than
 its default sizes. The 96 sp ThumbStitch wordmark renders “Thumb” in black and
 “Stitch” in the brand purple `#6846A1`, matching the checked-in gear icon. The
-wordmark is centered in a full-width row to accommodate the future leading icon,
-with “A calmer, brighter place to stitch.” centered below in gray at 40 sp.
+checked-in app icon appears as a leading 96 dp image beside the wordmark. The
+wordmark and icon are centered as one full-width row, with “A calmer, brighter
+place to stitch.” centered below in gray at 40 sp.
 “Pick a pattern, make it yours.” is centered above the pattern chooser and
 save/load actions.
 
