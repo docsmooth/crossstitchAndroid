@@ -11,7 +11,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the ThumbStitch architectur
 
 ## Build and test
 
-Install JDK 17 and the Android SDK with platform 35, and configure `ANDROID_HOME`
+Install JDK 17 and the Android SDK with platform 37.2, and configure `ANDROID_HOME`
 or an Android Studio `local.properties` file. From the repository root:
 
 ```sh
@@ -21,13 +21,13 @@ or an Android Studio `local.properties` file. From the repository root:
 The debug APK is written to `app/build/outputs/apk/debug/`. The minimum supported
 Android version is API 26. CI runs the same build and unit tests.
 
-The app is a single Kotlin/Compose module. Add `domain`, `input`, `rendering`,
-`persistence`, and `ui` packages under `com.docsmooth.thumbstitch` as their
-corresponding issues are implemented. The domain and recognition code must not
-depend on Android UI or Ink types. AndroidX Ink is intentionally deferred to the
-separate spike, which will select and document its version and modules.
+The app is a single Kotlin/Compose module organized into `domain`, `input`,
+`rendering`, `persistence`, and `ui` packages. Domain and recognition code must
+not depend on Android UI or Ink types. AndroidX Ink integration is described in
+[docs/INK_SPIKE.md](docs/INK_SPIKE.md).
 
-The initial build uses Android Gradle Plugin 8.7.3, Kotlin 2.0.21, the Compose
-compiler plugin, and the Compose BOM 2024.12.01. Compose provides the application
-UI; AndroidX Activity hosts it; JUnit and AndroidX test libraries support unit and
-instrumented tests. Update pinned versions deliberately and validate compatibility.
+The build uses Android Gradle Plugin 9.5.3, Kotlin 2.2.10, the Compose compiler
+plugin, and Compose BOM 2026.12.00. Compose and Material 3 Expressive provide
+the application UI; AndroidX Activity hosts it; JUnit and AndroidX test libraries
+support unit and instrumented tests. Update pinned versions deliberately and
+validate compatibility.
