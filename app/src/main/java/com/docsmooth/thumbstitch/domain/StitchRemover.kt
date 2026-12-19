@@ -27,13 +27,17 @@ data class StitchRemoverConfig(
 }
 
 sealed interface RemovalResult {
+    sealed interface Removal : RemovalResult
+
     data class Removed(
         val position: CellPosition,
         val connection: StitchConnection,
         val colorId: String,
-    ) : RemovalResult
+    ) : Removal
 
-    data class RemovedMultiple(val removals: List<Removed>) : RemovalResult
+    data class RemovedLong(val stitch: LongStitch) : Removal
+
+    data class RemovedMultiple(val removals: List<Removal>) : RemovalResult
 
     data class RemovedNone(val reason: RemovalRejectionReason) : RemovalResult
 
@@ -80,17 +84,22 @@ class StitchRemover(
                     ) {
                         foundProtectedCompletedCell = true
                     } else {
-                        candidates.add(RemovalCandidate(position, connection, cellStitch.colorId, t))
+                        candidates.add(RemovalCandidate(RemovalResult.Removed(position, connection, cellStitch.colorId), t))
                     }
                 }
             }
         }
 
+        for (stitch in progress.longStitches) {
+            val from = BoardPoint(stitch.start.column.toFloat(), stitch.start.row.toFloat())
+            val to = BoardPoint(stitch.end.column.toFloat(), stitch.end.row.toFloat())
+            val t = lineSegmentsIntersect(start, end, from, to)
+            if (t != null) candidates.add(RemovalCandidate(RemovalResult.RemovedLong(stitch), t))
+        }
+
         if (candidates.isNotEmpty()) {
             candidates.sortBy { it.t }
-            val removals = candidates.map { candidate ->
-                RemovalResult.Removed(candidate.position, candidate.connection, candidate.colorId)
-            }
+            val removals = candidates.map { it.removal }
             return if (config.removeOnePerStroke || removals.size == 1) {
                 removals.first()
             } else {
@@ -102,7 +111,7 @@ class StitchRemover(
             return RemovalResult.RemovedNone(RemovalRejectionReason.COMPLETED_CELL_PROTECTED)
         }
 
-        if (progress.cells.isEmpty()) {
+        if (progress.cells.isEmpty() && progress.longStitches.isEmpty()) {
             return RemovalResult.RemovedNone(RemovalRejectionReason.NO_STITCH_AT_LOCATION)
         }
 
@@ -173,10 +182,5 @@ class StitchRemover(
         return null
     }
 
-    private data class RemovalCandidate(
-        val position: CellPosition,
-        val connection: StitchConnection,
-        val colorId: String,
-        val t: Float,
-    )
+    private data class RemovalCandidate(val removal: RemovalResult.Removal, val t: Float)
 }

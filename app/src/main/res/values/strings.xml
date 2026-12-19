@@ -24,7 +24,6 @@
     <string name="corner_tolerance_setting">Corner tolerance</string>
     <string name="recognizer_traversal_setting">Minimum stitch traversal</string>
     <string name="snap_distance_setting">Snap distance</string>
-    <string name="multiple_cells_setting">Allow multiple cells per stroke</string>
     <string name="allowed_connections_title">Allowed stitch connections</string>
     <string name="remover_settings_title">Stitch remover</string>
     <string name="protect_completed_cells_setting">Protect completed cells</string>

@@ -89,6 +89,14 @@ class PatternGeometryTest {
         assertTrue(threads(PatternProgress(pattern)).isEmpty())
     }
 
+    @Test
+    fun longStitchRendersAsOneStraightThread() {
+        val start = GridIntersection(0, 0)
+        val end = GridIntersection(1, 3)
+        val progress = PatternProgress(pattern).withLongStitch(start, end, "2")
+        assertEquals(listOf(Triple(start, end, "2")), threads(progress))
+    }
+
     private fun threads(progress: PatternProgress): List<Triple<GridIntersection, GridIntersection, String>> {
         val result = mutableListOf<Triple<GridIntersection, GridIntersection, String>>()
         progress.forEachThread { start, end, color -> result.add(Triple(start, end, color)) }

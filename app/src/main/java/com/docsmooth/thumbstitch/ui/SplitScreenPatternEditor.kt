@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
-import com.docsmooth.thumbstitch.domain.RemovalResult
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
@@ -168,8 +167,11 @@ fun SplitScreenPatternEditor(
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = false,  // Canvas is interactive
             onStrokeResult = { result ->
-                // Only handle stroke results when NOT in remover mode
-                if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                if (!removerMode && result is StrokeRecognitionResult.AcceptedLong) {
+                    val current = state
+                    val updated = current.progress.withLongStitch(result.start, result.end, current.selectedColorId)
+                    if (updated !== current.progress) updateState(current.copy(progress = updated))
+                } else if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                     val current = state
                     val target = pattern.targetColorAt(result.position)
                     if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
@@ -190,18 +192,9 @@ fun SplitScreenPatternEditor(
                 }
             },
             onRemovalResult = { result ->
-                val removals = when (result) {
-                    is RemovalResult.Removed -> listOf(result)
-                    is RemovalResult.RemovedMultiple -> result.removals
-                    else -> emptyList()
-                }
-                if (removals.isNotEmpty()) {
-                    val current = state
-                    val updated = removals.fold(current.progress) { progress, removal ->
-                        progress.removeConnection(removal.position, removal.connection, removal.colorId)
-                    }
-                    if (updated !== current.progress) updateState(current.copy(progress = updated))
-                }
+                val current = state
+                val updated = current.progress.withoutRemovals(result)
+                if (updated !== current.progress) updateState(current.copy(progress = updated))
             },
         )
     }

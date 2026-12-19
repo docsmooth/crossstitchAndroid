@@ -22,6 +22,24 @@ class StitchProgressTest {
     )
 
     @Test
+    fun longStitchesAreUndirectedIndependentOfCellCompletionAndSurviveCellUpdates() {
+        val first = GridIntersection(0, 0)
+        val last = GridIntersection(2, 1)
+        val initial = PatternProgress(pattern)
+        val stitched = initial.withLongStitch(first, last, "1")
+        assertTrue(stitched === stitched.withLongStitch(last, first, "1"))
+        assertTrue(stitched === stitched.withLongStitch(first, last, null))
+        assertEquals(0, stitched.completedCellCount)
+        assertTrue(stitched.cells.isEmpty())
+        val updated = stitched.withStitch(CellPosition(1, 0), StitchConnection.SLASH, "2")
+        assertEquals(stitched.longStitches, updated.longStitches)
+        assertTrue(updated.removeLongStitch(stitched.longStitches.single()).longStitches.isEmpty())
+        assertInvalid { initial.withLongStitch(first, GridIntersection(3, 0), "1") }
+        assertInvalid { initial.withLongStitch(first, GridIntersection(1, 1), "1") }
+        assertInvalid { initial.withLongStitch(first, last, "missing") }
+    }
+
+    @Test
     fun patternLookupUsesRunIndexesAndChecksBounds() {
         assertNull(pattern.targetColorAt(CellPosition(0, 0)))
         assertEquals("1", pattern.targetColorAt(CellPosition(0, 1))?.id)

@@ -2,6 +2,7 @@ package com.docsmooth.thumbstitch.rendering
 
 import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.GridIntersection
 import com.docsmooth.thumbstitch.domain.NormalizedPoint
 import com.docsmooth.thumbstitch.domain.StitchRecognizer
 import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
@@ -54,9 +55,7 @@ internal class LiveStrokeController(
         val end = transform.screenToBoard(ScreenPoint(sample.x, sample.y))
         reset()
         onPreviewChanged(null)
-        for (result in recognizeAll(start, end)) {
-            onResult(result)
-        }
+        onResult(recognize(start, end))
     }
 
     override fun onStrokeCancelled() {
@@ -66,9 +65,9 @@ internal class LiveStrokeController(
         onResult(recognizer.recognize(StrokeCandidate(CellPosition(0, 0), emptyList(), cancelled = true)))
     }
 
-    private fun recognizeAll(start: BoardPoint, end: BoardPoint): List<StrokeRecognitionResult> {
+    private fun recognize(start: BoardPoint, end: BoardPoint): StrokeRecognitionResult {
         if (!start.x.isFinite() || !start.y.isFinite() || !end.x.isFinite() || !end.y.isFinite()) {
-            return listOf(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER))
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER)
         }
         val sr = round(start.y).toInt().coerceIn(0, transform.rows)
         val sc = round(start.x).toInt().coerceIn(0, transform.columns)
@@ -77,10 +76,10 @@ internal class LiveStrokeController(
         if (hypot(start.x - sc, start.y - sr) > config.cornerTolerance ||
             hypot(end.x - ec, end.y - er) > config.cornerTolerance
         ) {
-            return listOf(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER))
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_FAR_FROM_CORNER)
         }
         if (sr == er && sc == ec) {
-            return listOf(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT))
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT)
         }
 
         val dr = er - sr
@@ -94,63 +93,20 @@ internal class LiveStrokeController(
                 val local = transform.boardToCellLocal(it, position)
                 NormalizedPoint(local.x, local.y)
             }
-            return listOf(recognizer.recognize(StrokeCandidate(position, points)))
+            return recognizer.recognize(StrokeCandidate(position, points))
         }
 
-        if (!config.allowMultipleCells) {
-            return listOf(
-                recognizer.recognize(
-                    StrokeCandidate(CellPosition(0, 0), emptyList(), crossesMultipleCells = true),
-                ),
-            )
+        if (!config.allowLongStitches) {
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.CROSSES_MULTIPLE_CELLS)
         }
 
         val totalTraversal = hypot((end.x - start.x).toDouble(), (end.y - start.y).toDouble())
         val requiredTraversal = hypot(dc.toDouble(), dr.toDouble()) * config.minimumTraversal
         if (totalTraversal < requiredTraversal) {
-            return listOf(StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT))
+            return StrokeRecognitionResult.Rejected(StrokeRejectionReason.TOO_SHORT)
         }
 
-        val accepted = mutableListOf<StrokeRecognitionResult.Accepted>()
-        var r = sr
-        var c = sc
-        while (r != er || c != ec) {
-            val stepR = (er - r).compareTo(0)
-            val stepC = (ec - c).compareTo(0)
-            val candidates = buildList {
-                if (stepR != 0 && stepC != 0) add(r + stepR to c + stepC)
-                if (stepR != 0) add(r + stepR to c)
-                if (stepC != 0) add(r to c + stepC)
-            }
-            val chosen = candidates
-                .mapNotNull { (nr, nc) ->
-                    stepStroke(r, c, nr, nc, midX, midY)?.let { result -> Triple(nr, nc, result) }
-                }
-                .minByOrNull { (nr, nc, _) -> lineDeviation(nc, nr, sc, sr, ec, er) }
-                ?: return listOf(StrokeRecognitionResult.Rejected(StrokeRejectionReason.NOT_OPPOSITE_CORNERS))
-            accepted += chosen.third
-            r = chosen.first
-            c = chosen.second
-        }
-        return accepted
-    }
-
-    private fun stepStroke(
-        r: Int,
-        c: Int,
-        nr: Int,
-        nc: Int,
-        midX: Float,
-        midY: Float,
-    ): StrokeRecognitionResult.Accepted? {
-        val position = cellForStep(r, c, nr, nc, midX, midY)
-        val localStart = transform.boardToCellLocal(BoardPoint(c.toFloat(), r.toFloat()), position)
-        val localEnd = transform.boardToCellLocal(BoardPoint(nc.toFloat(), nr.toFloat()), position)
-        val candidate = StrokeCandidate(
-            position,
-            listOf(NormalizedPoint(localStart.x, localStart.y), NormalizedPoint(localEnd.x, localEnd.y)),
-        )
-        return recognizer.recognize(candidate) as? StrokeRecognitionResult.Accepted
+        return StrokeRecognitionResult.AcceptedLong(GridIntersection(sr, sc), GridIntersection(er, ec))
     }
 
     private fun cellForStep(
@@ -180,12 +136,6 @@ internal class LiveStrokeController(
                 else -> CellPosition(row, sc)
             }
         }
-    }
-
-    private fun lineDeviation(c: Int, r: Int, sc: Int, sr: Int, ec: Int, er: Int): Long {
-        val dx = (ec - sc).toLong()
-        val dy = (er - sr).toLong()
-        return abs((c - sc).toLong() * dy - (r - sr).toLong() * dx)
     }
 
     private fun reset() {

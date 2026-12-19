@@ -44,7 +44,6 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
-import com.docsmooth.thumbstitch.domain.RemovalResult
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
@@ -230,8 +229,11 @@ internal fun PatternEditor(
                         guideOpacity = quickSettings.guideOpacity,
                         gridVisible = quickSettings.gridVisible,
                         onStrokeResult = { result ->
-                            // Only handle stroke results when NOT in remover mode
-                            if (!removerMode && result is StrokeRecognitionResult.Accepted) {
+                            if (!removerMode && result is StrokeRecognitionResult.AcceptedLong) {
+                                val current = state
+                                val updated = current.progress.withLongStitch(result.start, result.end, current.selectedColorId)
+                                if (updated !== current.progress) updateState(current.copy(progress = updated))
+                            } else if (!removerMode && result is StrokeRecognitionResult.Accepted) {
                                 val current = state
                                 val target = pattern.targetColorAt(result.position)
                                 if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
@@ -252,18 +254,9 @@ internal fun PatternEditor(
                             }
                         },
                         onRemovalResult = { result ->
-                            val removals = when (result) {
-                                is RemovalResult.Removed -> listOf(result)
-                                is RemovalResult.RemovedMultiple -> result.removals
-                                else -> emptyList()
-                            }
-                            if (removals.isNotEmpty()) {
-                                val current = state
-                                val updated = removals.fold(current.progress) { progress, removal ->
-                                    progress.removeConnection(removal.position, removal.connection, removal.colorId)
-                                }
-                                if (updated !== current.progress) updateState(current.copy(progress = updated))
-                            }
+                            val current = state
+                            val updated = current.progress.withoutRemovals(result)
+                            if (updated !== current.progress) updateState(current.copy(progress = updated))
                         },
                     )
                 }

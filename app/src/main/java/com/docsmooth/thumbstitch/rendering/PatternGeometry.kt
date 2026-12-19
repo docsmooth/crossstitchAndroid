@@ -39,4 +39,7 @@ internal fun PatternProgress.forEachThread(
             }
         }
     }
+    longStitches.sortedWith(
+        compareBy({ it.start.row }, { it.start.column }, { it.end.row }, { it.end.column }, { it.colorId }),
+    ).forEach { action(it.start, it.end, it.colorId) }
 }

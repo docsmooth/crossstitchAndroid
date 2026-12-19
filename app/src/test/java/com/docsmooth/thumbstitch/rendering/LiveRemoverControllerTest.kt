@@ -2,6 +2,7 @@ package com.docsmooth.thumbstitch.rendering
 
 import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.GridIntersection
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -65,6 +66,21 @@ class LiveRemoverControllerTest {
             listOf(RemovalResult.Removed(CellPosition(1, 1), StitchConnection.BACKSLASH, "1")),
             results,
         )
+        assertNull(previews.last())
+    }
+
+    @Test
+    fun swipeAcrossLongStitchReportsOneRemoval() {
+        val progress = PatternProgress(pattern)
+            .withLongStitch(GridIntersection(0, 0), GridIntersection(0, 3), "1")
+        val controller = LiveRemoverController(
+            transform, progress = progress, onPreviewChanged = { previews += it }, onResult = { results += it },
+        )
+        controller.onStrokeStarted(s(15f, -5f))
+        controller.onStrokeMoved(s(15f, 5f))
+        assertTrue(results.isEmpty())
+        controller.onStrokeFinished(s(15f, 5f))
+        assertEquals(RemovalResult.RemovedLong(progress.longStitches.single()), results.single())
         assertNull(previews.last())
     }
 

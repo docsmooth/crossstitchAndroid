@@ -9,6 +9,22 @@ data class CellPosition(val row: Int, val column: Int) {
 
 data class GridIntersection(val row: Int, val column: Int)
 
+@ConsistentCopyVisibility
+data class LongStitch private constructor(
+    val start: GridIntersection,
+    val end: GridIntersection,
+    val colorId: String,
+) {
+    companion object {
+        fun between(first: GridIntersection, second: GridIntersection, colorId: String): LongStitch {
+            require(first != second) { "A stitch must connect distinct intersections" }
+            require(colorId.isNotBlank()) { "Stitched color ID must not be blank" }
+            val ordered = compareValuesBy(first, second, GridIntersection::row, GridIntersection::column) < 0
+            return if (ordered) LongStitch(first, second, colorId) else LongStitch(second, first, colorId)
+        }
+    }
+}
+
 enum class CellCorner(val rowOffset: Int, val columnOffset: Int) {
     TOP_LEFT(0, 0),
     TOP_RIGHT(0, 1),
@@ -47,10 +63,12 @@ class PatternProgress(
     patternId: String = pattern.id,
     patternRevision: Int = pattern.revision,
     cells: Map<CellPosition, StitchCellProgress> = emptyMap(),
+    longStitches: Set<LongStitch> = emptySet(),
 ) {
     val patternId: String = patternId
     val patternRevision: Int = patternRevision
     val cells: Map<CellPosition, StitchCellProgress> = Collections.unmodifiableMap(cells.toMap())
+    val longStitches: Set<LongStitch> = Collections.unmodifiableSet(longStitches.toSet())
 
     init {
         require(patternId == pattern.id && patternRevision == pattern.revision) {
@@ -61,6 +79,15 @@ class PatternProgress(
             require(pattern.palette.any { it.id == progress.colorId }) {
                 "Unknown stitched color ID ${progress.colorId}"
             }
+        }
+        for (stitch in this.longStitches) {
+            require(listOf(stitch.start, stitch.end).all {
+                it.row in 0..pattern.height && it.column in 0..pattern.width
+            }) { "Long stitch endpoints must be on the board" }
+            require(kotlin.math.abs(stitch.start.row - stitch.end.row) > 1 ||
+                kotlin.math.abs(stitch.start.column - stitch.end.column) > 1
+            ) { "Long stitch must span more than one cell" }
+            require(pattern.palette.any { it.id == stitch.colorId }) { "Unknown stitched color ID ${stitch.colorId}" }
         }
     }
 
@@ -101,7 +128,32 @@ class PatternProgress(
     fun withCell(position: CellPosition, progress: StitchCellProgress?): PatternProgress {
         pattern.requireContains(position)
         val updated = if (progress == null) cells - position else cells + (position to progress)
-        return PatternProgress(pattern, patternId, patternRevision, updated)
+        return PatternProgress(pattern, patternId, patternRevision, updated, longStitches)
+    }
+
+    fun withLongStitch(start: GridIntersection, end: GridIntersection, colorId: String?): PatternProgress {
+        if (colorId == null) return this
+        val stitch = LongStitch.between(start, end, colorId)
+        if (stitch in longStitches) return this
+        return PatternProgress(pattern, patternId, patternRevision, cells, longStitches + stitch)
+    }
+
+    fun removeLongStitch(stitch: LongStitch): PatternProgress =
+        if (stitch !in longStitches) this
+        else PatternProgress(pattern, patternId, patternRevision, cells, longStitches - stitch)
+
+    fun withoutRemovals(result: RemovalResult): PatternProgress {
+        val removals = when (result) {
+            is RemovalResult.Removal -> listOf(result)
+            is RemovalResult.RemovedMultiple -> result.removals
+            else -> emptyList()
+        }
+        return removals.fold(this) { progress, removal ->
+            when (removal) {
+                is RemovalResult.Removed -> progress.removeConnection(removal.position, removal.connection, removal.colorId)
+                is RemovalResult.RemovedLong -> progress.removeLongStitch(removal.stitch)
+            }
+        }
     }
 
     /**

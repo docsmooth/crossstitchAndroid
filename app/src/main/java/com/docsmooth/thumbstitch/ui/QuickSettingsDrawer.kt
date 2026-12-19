@@ -37,7 +37,6 @@ data class QuickSettingsState(
     val cornerTolerance: Float = 0.50f,
     val minimumTraversal: Float = 0.50f,
     val snapDistance: Float = 0.50f,
-    val allowMultipleCells: Boolean = true,
     val allowedConnections: Set<StitchConnection> = StitchConnection.entries.toSet(),
     val protectCompletedCells: Boolean = true,
     val removerMinimumTraversal: Float = 0.50f,
@@ -56,7 +55,7 @@ data class QuickSettingsState(
         cornerTolerance = cornerTolerance,
         minimumTraversal = minimumTraversal,
         snapDistance = snapDistance,
-            allowMultipleCells = if (strictAssist) false else allowMultipleCells,
+            allowLongStitches = !strictAssist,
             allowedConnections = if (strictAssist) {
                 setOf(StitchConnection.SLASH, StitchConnection.BACKSLASH)
             } else {
@@ -180,11 +179,6 @@ private fun MainSettingsContent(
         displayValue = "${(state.snapDistance * 100).toInt()}%",
         range = 0f..0.5f,
         onValueChange = { onStateChange(state.copy(snapDistance = it)) },
-    )
-    QuickSettingSwitch(
-        label = stringResource(R.string.multiple_cells_setting),
-        checked = state.allowMultipleCells,
-        onCheckedChange = { onStateChange(state.copy(allowMultipleCells = it)) },
     )
     Text(stringResource(R.string.remover_settings_title), modifier = Modifier.padding(top = 8.dp))
     QuickSettingSwitch(

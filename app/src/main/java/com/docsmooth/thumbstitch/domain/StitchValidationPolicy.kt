@@ -12,14 +12,13 @@ class StitchValidationPolicy(val mode: StitchAcceptancePolicy = StitchAcceptance
             cornerTolerance = 0.40f,
             minimumTraversal = 0.70f,
             snapDistance = 0.40f,
-            allowMultipleCells = false,
             allowedConnections = setOf(StitchConnection.SLASH, StitchConnection.BACKSLASH),
         )
         StitchAcceptancePolicy.FREEFORM -> StitchRecognizerConfig(
             cornerTolerance = 0.50f,
             minimumTraversal = 0.50f,
             snapDistance = 0.50f,
-            allowMultipleCells = true,
+            allowLongStitches = true,
             allowedConnections = setOf(
                 StitchConnection.SLASH,
                 StitchConnection.BACKSLASH,
