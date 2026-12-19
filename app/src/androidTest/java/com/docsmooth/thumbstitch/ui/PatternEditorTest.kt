@@ -68,6 +68,11 @@ class MainActivityNavigationTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun mainScreenShowsThumbStitchBrandIcon() {
+        rule.onNodeWithContentDescription("ThumbStitch app icon").assertExists()
+    }
+
+    @Test
     fun opensEditorAndReturnsToMainScreen() {
         rule.onNodeWithText("Continue").performScrollTo().performClick()
         rule.onNodeWithText("Thread:", substring = true).assertExists()
