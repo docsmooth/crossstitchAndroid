@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -25,7 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
@@ -120,18 +124,31 @@ private fun MainSettingsContent(
     onAllSettings: () -> Unit,
     onBackToMain: () -> Unit,
 ) {
-    Text(stringResource(R.string.quick_settings_title), modifier = Modifier.padding(vertical = 8.dp))
+    Text(
+        stringResource(R.string.quick_settings_title),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        style = MaterialTheme.typography.titleLarge.copy(
+            fontSize = 42.sp,
+            lineHeight = 50.sp,
+            fontWeight = FontWeight.Bold,
+            color = thumbStitchPurple,
+        ),
+        textAlign = TextAlign.Center,
+    )
     
-    Text("Gameplay Mode", modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-    GameplayModeOption(
-        label = "Freeform",
-        selected = state.gameplayMode == GameplayMode.FREEFORM,
-        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
+    QuickSettingsSectionHeading(
+        text = stringResource(R.string.gameplay_mode_title),
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
     )
     GameplayModeOption(
-        label = "Split-Screen with Emoji Key",
+        label = stringResource(R.string.gameplay_mode_option),
         selected = state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
         onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
+    )
+    GameplayModeOption(
+        label = stringResource(R.string.freeform_policy),
+        selected = state.gameplayMode == GameplayMode.FREEFORM,
+        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
     )
     
     if (state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
@@ -148,7 +165,7 @@ private fun MainSettingsContent(
         )
     }
     
-    Text(stringResource(R.string.acceptance_policy_title))
+    QuickSettingsSectionHeading(stringResource(R.string.acceptance_policy_title))
     PolicyOption(
         label = stringResource(R.string.strict_assist_policy),
         selected = state.acceptancePolicy == StitchAcceptancePolicy.STRICT_ASSIST,
@@ -180,7 +197,10 @@ private fun MainSettingsContent(
         range = 0f..0.5f,
         onValueChange = { onStateChange(state.copy(snapDistance = it)) },
     )
-    Text(stringResource(R.string.remover_settings_title), modifier = Modifier.padding(top = 8.dp))
+    QuickSettingsSectionHeading(
+        text = stringResource(R.string.remover_settings_title),
+        modifier = Modifier.padding(top = 8.dp),
+    )
     QuickSettingSwitch(
         label = stringResource(R.string.protect_completed_cells_setting),
         checked = state.protectCompletedCells,
@@ -191,7 +211,10 @@ private fun MainSettingsContent(
         checked = state.removeOnePerStroke,
         onCheckedChange = { onStateChange(state.copy(removeOnePerStroke = it)) },
     )
-    Text(stringResource(R.string.quick_settings_audio_title), modifier = Modifier.padding(top = 8.dp))
+    QuickSettingsSectionHeading(
+        text = stringResource(R.string.quick_settings_audio_title),
+        modifier = Modifier.padding(top = 8.dp),
+    )
     QuickSettingSwitch(
         label = stringResource(R.string.haptics_setting),
         checked = state.hapticsEnabled,
@@ -217,13 +240,13 @@ private fun MainSettingsContent(
         onCheckedChange = { onStateChange(state.copy(gridVisible = it)) },
     )
     TextButton(onClick = onAdvancedSettings) {
-        Text(stringResource(R.string.advanced_settings))
+        QuickSettingsBodyText(stringResource(R.string.advanced_settings))
     }
     TextButton(onClick = onAllSettings) {
-        Text(stringResource(R.string.all_settings))
+        QuickSettingsBodyText(stringResource(R.string.all_settings))
     }
     TextButton(onClick = onBackToMain) {
-        Text(stringResource(R.string.back_to_main_screen))
+        QuickSettingsBodyText(stringResource(R.string.back_to_main_screen))
     }
 }
 
@@ -233,7 +256,10 @@ private fun AdvancedSettingsContent(
     onStateChange: (QuickSettingsState) -> Unit,
     onBack: () -> Unit,
 ) {
-    Text(stringResource(R.string.advanced_settings), modifier = Modifier.padding(vertical = 8.dp))
+    QuickSettingsSectionHeading(
+        text = stringResource(R.string.advanced_settings),
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
     SettingSlider(
         label = stringResource(R.string.remover_traversal_setting),
         value = state.removerMinimumTraversal,
@@ -248,7 +274,7 @@ private fun AdvancedSettingsContent(
         range = 0f..90f,
         onValueChange = { onStateChange(state.copy(perpAngleTolerance = it)) },
     )
-    Text(stringResource(R.string.allowed_connections_title))
+    QuickSettingsSectionHeading(stringResource(R.string.allowed_connections_title))
     StitchConnection.entries.forEach { connection ->
         QuickSettingSwitch(
             label = connectionLabel(connection),
@@ -264,7 +290,7 @@ private fun AdvancedSettingsContent(
         )
     }
     TextButton(onClick = onBack) {
-        Text(stringResource(R.string.back_to_settings))
+        QuickSettingsBodyText(stringResource(R.string.back_to_settings))
     }
 }
 
@@ -275,11 +301,37 @@ private fun PolicyOption(label: String, selected: Boolean, onClick: () -> Unit) 
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(label)
+        QuickSettingsBodyText(label)
     }
+}
+
+@Composable
+private fun QuickSettingsSectionHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.titleMedium.copy(
+            fontSize = 36.sp,
+            lineHeight = 44.sp,
+            fontWeight = FontWeight.Bold,
+        ),
+    )
+}
+
+@Composable
+private fun QuickSettingsBodyText(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyLarge.copy(
+            fontSize = 34.sp,
+            lineHeight = 42.sp,
+        ),
+    )
 }
 
 @Composable
@@ -289,7 +341,7 @@ private fun QuickSettingSwitch(label: String, checked: Boolean, onCheckedChange:
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label)
+        QuickSettingsBodyText(label, Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
@@ -302,8 +354,8 @@ private fun SettingSlider(
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Text(stringResource(R.string.setting_value, label, displayValue))
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        QuickSettingsBodyText(stringResource(R.string.setting_value, label, displayValue))
         Slider(value = value, onValueChange = onValueChange, valueRange = range)
     }
 }
@@ -313,13 +365,13 @@ private fun GameplayModeOption(label: String, selected: Boolean, onClick: () -> 
     Row(
         modifier = Modifier.fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 8.dp)
+            .padding(horizontal = 24.dp)
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(label, Modifier.weight(1f))
+        QuickSettingsBodyText(label, Modifier.weight(1f))
     }
 }
 
