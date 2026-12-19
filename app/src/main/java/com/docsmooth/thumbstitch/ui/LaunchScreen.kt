@@ -1,6 +1,7 @@
 package com.docsmooth.thumbstitch.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,12 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,17 +69,17 @@ fun LaunchScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(R.mipmap.ic_launcher),
-                    contentDescription = stringResource(R.string.brand_icon_description),
-                    modifier = Modifier.size(96.dp).padding(end = 8.dp),
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher),
+                contentDescription = stringResource(R.string.brand_icon_description),
+                modifier = Modifier.size(96.dp),
+            )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val fontSizeSp = minOf(
+                    88f,
+                    maxWidth.value * 0.25f / LocalDensity.current.fontScale,
                 )
-                BrandWordmark()
+                BrandWordmark(fontSizeSp)
             }
             Text(
                 stringResource(R.string.brand_tagline),
@@ -183,7 +186,7 @@ fun LaunchScreen(
 }
 
 @Composable
-private fun BrandWordmark() {
+private fun BrandWordmark(fontSizeSp: Float) {
     val thumb = stringResource(R.string.brand_thumb)
     val stitch = stringResource(R.string.brand_stitch)
     val wordmark = buildAnnotatedString {
@@ -194,10 +197,13 @@ private fun BrandWordmark() {
     Text(
         text = wordmark,
         style = MaterialTheme.typography.displaySmall.copy(
-            fontSize = 96.sp,
-            lineHeight = 104.sp,
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * 1.1f).sp,
             fontWeight = FontWeight.Bold,
         ),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
     )
 }
 

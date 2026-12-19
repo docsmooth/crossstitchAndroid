@@ -1,5 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,7 @@ import com.docsmooth.thumbstitch.rendering.PatternGrid
 import com.docsmooth.thumbstitch.rendering.ScreenPoint
 import com.docsmooth.thumbstitch.rendering.fitBoard
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,8 +71,17 @@ class MainActivityNavigationTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun mainScreenShowsThumbStitchBrandIcon() {
+    fun mainScreenShowsBrandIconAndKeepsWordmarkOnOneLine() {
         rule.onNodeWithContentDescription("ThumbStitch app icon").assertExists()
+        val icon = BitmapFactory.decodeResource(rule.activity.resources, R.mipmap.ic_launcher)
+        assertEquals(android.graphics.Color.rgb(104, 70, 161), icon.getPixel(0, 0))
+        val textLayoutResults = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("ThumbStitch")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(textLayoutResults)
+            }
+        assertEquals(1, textLayoutResults.single().lineCount)
+        assertFalse(textLayoutResults.single().hasVisualOverflow)
     }
 
     @Test
