@@ -60,6 +60,7 @@ data class PendingWriteEvidence(
 interface ProgressRepository {
     fun load(pattern: Pattern): SavedProgress?
     fun save(state: SavedProgress)
+    fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation)
 }
 
 interface ProjectRepository {
@@ -67,6 +68,11 @@ interface ProjectRepository {
     fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary
     fun loadProject(projectId: String, pattern: Pattern): SavedProgress
     fun saveProject(projectId: String, state: SavedProgress): ProjectSummary
+    fun replaceUnvalidatedProject(
+        projectId: String,
+        state: SavedProgress,
+        confirmation: SaveReplacementConfirmation,
+    ): ProjectSummary
     fun listCheckpoints(projectId: String): List<CheckpointSummary>
     fun createCheckpoint(
         projectId: String,
@@ -92,4 +98,14 @@ fun ProgressRepository.saveIfChanged(previous: SavedProgress, updated: SavedProg
     }
 }
 
-class InvalidProgressException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class InvalidProgressException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+class SaveReplacementConfirmation internal constructor(
+    internal val targetPath: String,
+    internal val originals: Map<String, ByteArray>,
+)
+
+class UnvalidatedSaveException internal constructor(
+    val confirmation: SaveReplacementConfirmation,
+    cause: Throwable,
+) : InvalidProgressException("Existing save cannot be validated; explicit confirmation is required", cause)

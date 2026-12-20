@@ -47,6 +47,8 @@ import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.persistence.SavedProgress
+import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
+import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
@@ -57,6 +59,7 @@ import com.docsmooth.thumbstitch.rendering.fitBoard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -329,7 +332,8 @@ class PatternEditorTest {
             base.delete()
             pending.writeText("{")
             assertNull(repository.load(pattern))
-            repository.save(state)
+            val rejected = assertThrows(UnvalidatedSaveException::class.java) { repository.save(state) }
+            repository.replaceUnvalidated(state, rejected.confirmation)
             assertEquals("1", repository.load(pattern)?.selectedColorId)
         } finally {
             directory.deleteRecursively()
@@ -345,6 +349,9 @@ class PatternEditorTest {
         val red = freeformColorLabel(pattern, 1)
         val repository = object : ProgressRepository {
             override fun load(pattern: Pattern): SavedProgress? = null
+            override fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation) {
+                throw UnsupportedOperationException()
+            }
             override fun save(state: SavedProgress) {
                 if (attempts.incrementAndGet() == 1) throw java.io.IOException("Temporary failure")
                 saved = state

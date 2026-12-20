@@ -259,12 +259,21 @@ object ProgressCodec {
         var splitScreenPatternHeight: Float? = null
         json.fields { field ->
             when (field) {
-                "acceptancePolicy" -> acceptancePolicy = StitchAcceptancePolicy.entries.firstOrNull { it.name == json.string() }
-                    ?: invalid("Unknown acceptancePolicy")
-                "gameplayMode" -> gameplayMode = GameplayMode.entries.firstOrNull { it.name == json.string() }
-                    ?: invalid("Unknown gameplayMode")
-                "autosaveMilestone" -> autosaveMilestone = AutosaveMilestone.entries.firstOrNull { it.name == json.string() }
-                    ?: invalid("Unknown autosaveMilestone")
+                "acceptancePolicy" -> {
+                    val name = json.string()
+                    acceptancePolicy = StitchAcceptancePolicy.entries.firstOrNull { it.name == name }
+                        ?: invalid("Unknown acceptancePolicy: $name")
+                }
+                "gameplayMode" -> {
+                    val name = json.string()
+                    gameplayMode = GameplayMode.entries.firstOrNull { it.name == name }
+                        ?: invalid("Unknown gameplayMode: $name")
+                }
+                "autosaveMilestone" -> {
+                    val name = json.string()
+                    autosaveMilestone = AutosaveMilestone.entries.firstOrNull { it.name == name }
+                        ?: invalid("Unknown autosaveMilestone: $name")
+                }
                 "cornerTolerance" -> cornerTolerance = json.float()
                 "minimumTraversal" -> minimumTraversal = json.float()
                 "snapDistance" -> snapDistance = json.float()

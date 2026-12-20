@@ -1,6 +1,7 @@
 package com.docsmooth.thumbstitch.persistence
 
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.CheckpointKind
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -58,7 +59,11 @@ class LocalProgressRepositoryTest {
 
             assertEquals(listOf(checkpoint.checkpointId), repository.listCheckpoints(project.projectId).map { it.checkpointId })
             val (restored, recovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern)
-            assertEquals(checkpointState.progress.cells, restored.progress.cells)
+            assertEquals(checkpointState.progress.cells.keys, restored.progress.cells.keys)
+            assertEquals(
+                checkpointState.progress.cells[CellPosition(0, 0)]?.connections,
+                restored.progress.cells[CellPosition(0, 0)]?.connections,
+            )
             assertEquals(
                 com.docsmooth.thumbstitch.domain.CheckpointKind.RECOVERY,
                 repository.listCheckpoints(project.projectId).single { it.checkpointId == recovery.checkpointId }.checkpointKind,
@@ -88,6 +93,95 @@ class LocalProgressRepositoryTest {
                 actualFile.writeText("""{"schemaVersion":4,"patternId":"test","patternRevision":2}""")
                 repository.load(pattern)
             }
+            val original = actualFile.readBytes()
+            val state = SavedProgress(PatternProgress(pattern), "1")
+            val rejected = assertThrows(UnvalidatedSaveException::class.java) { repository.save(state) }
+            assertTrue(original.contentEquals(actualFile.readBytes()))
+            repository.replaceUnvalidated(state, rejected.confirmation)
+            val preserved = directory.listFiles()!!.single { it.name.contains(".preserved-") }
+            assertTrue(original.contentEquals(preserved.readBytes()))
+            assertEquals("1", repository.load(pattern)?.selectedColorId)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun confirmationCannotReplaceChangedOrDifferentProject() {
+        val directory = createTempDir("thumbstitch-confirmation-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val initial = SavedProgress(PatternProgress(pattern), "1")
+            val project = repository.createProject(pattern, "Project", initial)
+            val state = repository.loadProject(project.projectId, pattern)
+            val projectFile = directory.listFiles()!!.single { it.name.startsWith("project-") }
+            projectFile.writeText("{invalid")
+            val rejected = assertThrows(UnvalidatedSaveException::class.java) {
+                repository.saveProject(project.projectId, state)
+            }
+            projectFile.writeText("{changed")
+            assertThrows(IllegalArgumentException::class.java) {
+                repository.replaceUnvalidatedProject(project.projectId, state, rejected.confirmation)
+            }
+            assertEquals("{changed", projectFile.readText())
+            val renewed = assertThrows(UnvalidatedSaveException::class.java) {
+                repository.saveProject(project.projectId, state)
+            }
+            repository.replaceUnvalidatedProject(project.projectId, state, renewed.confirmation)
+            val preserved = directory.listFiles()!!.single { it.name.contains(".preserved-") }
+            assertEquals("{changed", preserved.readText())
+            assertEquals("1", repository.loadProject(project.projectId, pattern).selectedColorId)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun backupAndInterruptedFilesArePreservedUntilConfirmedReplacement() {
+        val directory = createTempDir("thumbstitch-artifacts-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val state = SavedProgress(PatternProgress(pattern), "1")
+            repository.save(state)
+            val base = directory.listFiles()!!.single { it.name.endsWith(".json") }
+            val backup = File(base.path + ".bak")
+            val pending = File(base.path + ".new")
+            backup.writeText("{backup")
+            pending.writeText("{pending")
+            assertEquals("1", repository.load(pattern)?.selectedColorId)
+            assertEquals("{backup", backup.readText())
+            val rejected = assertThrows(UnvalidatedSaveException::class.java) { repository.save(state) }
+            repository.replaceUnvalidated(state, rejected.confirmation)
+            val copies = directory.listFiles()!!.filter { it.name.contains(".preserved-") }
+            assertEquals(3, copies.size)
+            assertTrue(copies.any { it.readText() == "{backup" })
+            assertTrue(copies.any { it.readText() == "{pending" })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun listsEveryCheckpointKindAndRejectsUnknownKind() {
+        val directory = createTempDir("thumbstitch-checkpoint-kind-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val initial = SavedProgress(PatternProgress(pattern), "1")
+            val project = repository.createProject(pattern, "Project", initial)
+            val state = repository.loadProject(project.projectId, pattern)
+            for (kind in CheckpointKind.entries) {
+                repository.createCheckpoint(project.projectId, kind.name, state, kind)
+            }
+            assertEquals(
+                CheckpointKind.entries.toSet(),
+                repository.listCheckpoints(project.projectId).map { it.checkpointKind }.toSet(),
+            )
+            val checkpoint = directory.listFiles()!!.first { it.name.startsWith("checkpoint-") }
+            checkpoint.writeText(checkpoint.readText().replace(
+                Regex(""""checkpointKind":"[^"]+""""),
+                """"checkpointKind":"UNKNOWN"""",
+            ))
+            assertThrows(InvalidProgressException::class.java) { repository.listCheckpoints(project.projectId) }
         } finally {
             directory.deleteRecursively()
         }

@@ -1,11 +1,14 @@
 package com.docsmooth.thumbstitch.persistence
 
 import com.docsmooth.thumbstitch.domain.CellPosition
+import com.docsmooth.thumbstitch.domain.AutosaveMilestone
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.GridIntersection
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.PatternRow
+import com.docsmooth.thumbstitch.domain.ProjectSettings
 import com.docsmooth.thumbstitch.domain.StitchCellProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import org.junit.Assert.assertEquals
@@ -94,6 +97,9 @@ class ProgressCodecTest {
         val repository = object : ProgressRepository {
             override fun load(pattern: Pattern): SavedProgress? = saved.lastOrNull()
             override fun save(state: SavedProgress) { saved.add(state) }
+            override fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation) {
+                throw UnsupportedOperationException()
+            }
         }
         var state = SavedProgress(PatternProgress(rowPattern), "1")
         for (column in 0..1) {
@@ -179,6 +185,35 @@ class ProgressCodecTest {
         }
         assertThrows(InvalidProgressException::class.java) {
             ProgressCodec.read(pattern, StringReader(valid.replace("\"schemaVersion\":3", "\"schemaVersion\":4")))
+        }
+    }
+
+    @Test
+    fun roundTripsEverySettingsEnumAndRejectsUnknownValues() {
+        for (policy in StitchAcceptancePolicy.entries) {
+            for (mode in GameplayMode.entries) {
+                for (milestone in AutosaveMilestone.entries) {
+                    val settings = ProjectSettings(
+                        acceptancePolicy = policy,
+                        gameplayMode = mode,
+                        autosaveMilestone = milestone,
+                    )
+                    val output = StringWriter()
+                    ProgressCodec.write(SavedProgress(PatternProgress(pattern), "1", settings = settings), output)
+                    val json = output.toString()
+                    assertEquals(settings, ProgressCodec.read(pattern, StringReader(json)).settings)
+                    listOf(
+                        "\"acceptancePolicy\":\"${policy.name}\"",
+                        "\"gameplayMode\":\"${mode.name}\"",
+                        "\"autosaveMilestone\":\"${milestone.name}\"",
+                    ).forEach { field ->
+                        val invalid = json.replace(field, field.substringBefore(':') + ":\"UNKNOWN\"")
+                        assertThrows(InvalidProgressException::class.java) {
+                            ProgressCodec.read(pattern, StringReader(invalid))
+                        }
+                    }
+                }
+            }
         }
     }
 }

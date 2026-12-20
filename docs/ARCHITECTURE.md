@@ -482,16 +482,20 @@ different revision.
 Before a v1/v2 save is converted in place, the repository preserves its original
 bytes in a versioned `.legacy-v1` or `.legacy-v2` file and uses an atomic write
 for the v3 replacement. A failed migration leaves the original save and legacy
-copy intact and can be retried. Unsupported or corrupt saves are never
-overwritten, and a failed project/checkpoint write does not replace the previous
-complete file.
+copy intact and can be retried. Normal saves reject unsupported, corrupt, or
+otherwise unvalidated existing files. After an explicit user confirmation, the
+repository can replace the confirmed save only after preserving copies of its
+original base, backup, and interrupted-write files. Confirmation is bound to
+the exact bytes observed and must be requested again if those files change.
+Failed preservation aborts the replacement. These copies are app-private, not
+device-loss backups. The confirmation UI is not yet implemented.
 
 Working projects and checkpoints use independently addressable app-private files.
 The repository can enumerate projects and checkpoints, create a project or
-checkpoint, load/save a working project, and restore a checkpoint read-only.
-Restoring a checkpoint returns a saved snapshot; it does not modify the
-checkpoint or automatically discard or overwrite current working-project state.
-The caller must explicitly save the returned snapshot as the working project.
+checkpoint, load/save a working project, and restore a checkpoint. Restoring
+first checkpoints the persisted working state and then replaces it; it does not
+modify the source checkpoint. Unsaved in-memory work is not yet covered by this
+operation and editor integration must preserve it before calling restore.
 App-private project/checkpoint files are not backups against uninstall or device
 loss; export/import remains separate.
 
@@ -503,9 +507,10 @@ interaction is governed by issues #90 and #66 and is not inferred here.
 Restoring a project resumes the settings from the last successfully persisted
 state, not the newest unreadable or failed state.
 
-A live autosave failure leaves unsaved work visible, pauses gameplay, exposes
-the retry operation, and must never be reported as success. A pending-write
-marker records attempted sequence and start time. An atomic `.new`/`.bak`
+A live autosave failure must leave unsaved work visible, pause gameplay, expose
+retry, and never be reported as success; this behavior remains to be implemented
+in the editor under #121. A pending-write marker records an attempted sequence
+and start time, but is not a crash-safe record. An atomic `.new`/`.bak`
 replacement or reboot may leave a readable older file; that evidence proves only
 that a write was attempted, not which work was lost. It therefore warns about
 possible newer unsaved work rather than claiming loss, while a readable
