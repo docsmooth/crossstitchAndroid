@@ -69,7 +69,7 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
                     createdAtMillis = header.createdAtMillis,
                     updatedAtMillis = header.updatedAtMillis,
                 )
-            } ?: emptyList()
+            } ?: invalid("Could not list project saves")
     }
 
     override fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary {

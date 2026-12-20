@@ -24,6 +24,31 @@ class LocalProgressRepositoryTest {
     )
 
     @Test
+    fun editorWritesRemainIsolatedBetweenProjectsOfTheSamePattern() {
+        val directory = createTempDir("thumbstitch-project-editor-test")
+        try {
+            val projects = LocalProgressRepository(directory)
+            val initial = SavedProgress(PatternProgress(pattern), "1")
+            val first = projects.createProject(pattern, "First", initial)
+            val second = projects.createProject(pattern, "Second", initial)
+            val firstEditor = ProjectProgressRepository(projects, first.projectId)
+            val secondEditor = ProjectProgressRepository(projects, second.projectId)
+            val changed = firstEditor.load(pattern).copy(
+                progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1"),
+            )
+
+            firstEditor.save(changed)
+
+            assertTrue(firstEditor.load(pattern).progress.cells.containsKey(CellPosition(0, 0)))
+            assertTrue(secondEditor.load(pattern).progress.cells.isEmpty())
+            assertEquals("First", firstEditor.load(pattern).metadata.displayName)
+            assertEquals("Second", secondEditor.load(pattern).metadata.displayName)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun workingProjectAndIndependentCheckpointsRoundTrip() {
         val directory = createTempDir("thumbstitch-project-test")
         try {

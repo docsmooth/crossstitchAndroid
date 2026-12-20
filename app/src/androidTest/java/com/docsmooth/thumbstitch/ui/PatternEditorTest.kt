@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -50,11 +51,13 @@ import com.docsmooth.thumbstitch.domain.BoardPoint
 import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
 import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
+import com.docsmooth.thumbstitch.persistence.ProjectSummary
 import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.BoardViewport
@@ -90,10 +93,13 @@ class MainActivityNavigationTest {
         assertEquals(1, textLayoutResults.single().lineCount)
         assertFalse(textLayoutResults.single().hasVisualOverflow)
     }
-
     @Test
     fun opensEditorAndReturnsToMainScreen() {
-        rule.onNodeWithText("Continue").performScrollTo().performClick()
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("New project").performScrollTo().performClick()
+        rule.onNodeWithText("Project name").performTextInput("Navigation test ${System.nanoTime()}")
+        rule.onNodeWithText("Start project").performScrollTo().performClick()
         rule.onNodeWithText("Thread:", substring = true).assertExists()
         rule.onNodeWithContentDescription("Quick Settings").performClick()
         rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
@@ -118,16 +124,19 @@ class PatternEditorTest {
                     LaunchScreen(
                         patterns = listOf(pattern),
                         selectedPattern = pattern,
+                        selectedProject = null,
+                        projects = emptyList(),
                         savedProgress = null,
-                        onPatternSelected = {},
+                        errorMessage = null,
+                        onOpenProject = { false },
+                        onCreateProject = { _, _, _ -> false },
                         onContinue = {},
-                        onSave = {},
-                        onLoad = {},
                         quickSettings = QuickSettingsState(),
                         onQuickSettingsChange = {},
                         modifier = Modifier.size(width.value, 700.dp),
                     )
                 }
+
             }
         }
 
@@ -150,6 +159,55 @@ class PatternEditorTest {
                 assertTrue(icon.boundsInRoot.right <= textBounds.left)
                 assertTrue(icon.boundsInRoot.center.y in textBounds.top..textBounds.bottom)
             }
+        }
+    }
+
+    @Test
+    fun patternChooserShowsOnlyItsProjectsAndCanStartNewProject() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val project = ProjectSummary("one", pattern.id, pattern.revision, "Existing project", 1, 1)
+        val other = ProjectSummary("two", "another-pattern", 1, "Other project", 1, 1)
+        var createdName: String? = null
+        var createdSettings: QuickSettingsState? = null
+        var openedProject: ProjectSummary? = null
+        rule.setContent {
+            ThumbStitchTheme {
+                LaunchScreen(
+                    patterns = listOf(pattern),
+                    selectedPattern = pattern,
+                    selectedProject = project,
+                    projects = listOf(project, other),
+                    savedProgress = null,
+                    errorMessage = null,
+                    onOpenProject = { openedProject = it; true },
+                    onCreateProject = { _, name, settings ->
+                        createdName = name
+                        createdSettings = settings
+                        true
+                    },
+                    onContinue = {},
+                    quickSettings = QuickSettingsState(),
+                    onQuickSettingsChange = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("Existing project").assertExists().performClick()
+        rule.runOnIdle { assertEquals(project, openedProject) }
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("Other project").assertDoesNotExist()
+        rule.onNodeWithText("New project").performScrollTo().performClick()
+        rule.onNodeWithText("Project name").performTextInput("  New project name  ")
+        rule.onNodeWithText("Gameplay").performScrollTo().performClick()
+        rule.onNodeWithText("Strict assist").performScrollTo().performClick()
+        rule.onNodeWithText("Start project").performScrollTo().performClick()
+        rule.runOnIdle {
+            assertEquals("New project name", createdName)
+            assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, createdSettings?.gameplayMode)
+            assertEquals(StitchAcceptancePolicy.STRICT_ASSIST, createdSettings?.acceptancePolicy)
         }
     }
 

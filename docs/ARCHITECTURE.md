@@ -376,10 +376,12 @@ centered below in gray at 40 sp.
 “Pick a pattern, make it yours.” is centered above the pattern chooser and
 save/load actions.
 
-The hub offers Continue stitching, pattern
-selection from the built-in pattern loader, and explicit save/load actions
-through the local progress repository. Import and export are intentionally
-deferred.
+The hub offers Continue and a built-in pattern chooser. Choosing a pattern
+shows its projects and a new-project action; creating a project requires a
+name and lets the user choose gameplay mode and acceptance policy. Other rules
+initially use the current Quick Settings. Existing projects for the same
+pattern stay independent. Manual checkpoint save/load actions are disabled
+until the checkpoint flow is implemented. Import and export are deferred.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
@@ -509,15 +511,15 @@ interaction is governed by issues #90 and #66 and is not inferred here.
 Restoring a project resumes the settings from the last successfully persisted
 state, not the newest unreadable or failed state.
 
-The current editor uses the existing per-pattern working save, not the
-multi-project browser. On entry it restores saved gameplay mode, acceptance
-policy, and the other persisted quick settings before continuing. Changes to
-quick settings are saved immediately, as are semantic progress changes; the
-current settings are also included when leaving the editor. Older saves with
-unknown settings retain the current session's choices rather than inferring
-their previous mode. Their settings become known only when current choices are
-subsequently saved. An old save that did not record its gameplay mode cannot
-recover that mode automatically.
+The editor uses the selected working project. On entry it restores saved
+gameplay mode, acceptance policy, and the other persisted quick settings.
+Changes to quick settings and semantic progress are saved immediately; current
+settings are also included when leaving the editor. Continue remembers the
+last opened project in app preferences; it does not yet have the crash-safe
+index or write ordering proposed below. Previously used per-pattern working
+files are not shown or migrated in the new menu; they are left untouched.
+The stakeholder confirmed that the unreleased single-user app can start with
+fresh projects. Normal protection for unvalidated project files still applies.
 
 A live autosave failure must leave unsaved work visible, pause gameplay, expose
 retry, and never be reported as success; this behavior remains to be implemented

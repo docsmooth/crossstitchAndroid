@@ -5,20 +5,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
-import com.docsmooth.thumbstitch.domain.Pattern
+import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
+import com.docsmooth.thumbstitch.persistence.InvalidProgressException
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
+import com.docsmooth.thumbstitch.persistence.ProjectProgressRepository
+import com.docsmooth.thumbstitch.persistence.ProjectSummary
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.ui.LaunchScreen
 import com.docsmooth.thumbstitch.ui.PatternScreen
 import com.docsmooth.thumbstitch.ui.QuickSettingsState
 import com.docsmooth.thumbstitch.ui.ThumbStitchTheme
+import com.docsmooth.thumbstitch.ui.withSettings
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,39 +38,115 @@ class MainActivity : ComponentActivity() {
                         listOf(loader.loadHeart(), loader.loadSmallCow(), loader.loadLargeCow())
                     }
                     val repository = remember(context) { LocalProgressRepository(context.filesDir) }
-                    var selectedPattern by remember(patterns) { mutableStateOf(patterns.first()) }
+                    val preferences = remember(context) { context.getSharedPreferences("project_menu", MODE_PRIVATE) }
+                    var projects by remember { mutableStateOf<List<ProjectSummary>>(emptyList()) }
+                    var selectedProjectId by remember { mutableStateOf(preferences.getString("last_project_id", null)) }
                     var savedProgress by remember { mutableStateOf<SavedProgress?>(null) }
                     var showEditor by remember { mutableStateOf(false) }
                     var quickSettings by remember { mutableStateOf(QuickSettingsState()) }
+                    var menuError by remember { mutableStateOf<String?>(null) }
+                    val selectedProject = projects.firstOrNull { it.projectId == selectedProjectId }
+                    val selectedPattern = selectedProject?.let { project ->
+                        patterns.firstOrNull { it.id == project.patternId && it.revision == project.patternRevision }
+                    }
 
-                    if (showEditor) {
+                    fun refreshProjects() {
+                        try {
+                            projects = repository.listProjects()
+                            if (selectedProjectId != null && projects.none { it.projectId == selectedProjectId }) {
+                                menuError = context.getString(R.string.last_project_unavailable)
+                            } else if (projects.any { project ->
+                                    project.projectId == selectedProjectId &&
+                                        patterns.none { it.id == project.patternId && it.revision == project.patternRevision }
+                                }
+                            ) {
+                                menuError = context.getString(R.string.project_pattern_unavailable)
+                            }
+                        } catch (e: InvalidProgressException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        } catch (e: IOException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        } catch (e: SecurityException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        }
+                    }
+
+                    fun openProject(project: ProjectSummary): Boolean {
+                        val pattern = patterns.firstOrNull {
+                            it.id == project.patternId && it.revision == project.patternRevision
+                        }
+                        if (pattern == null) {
+                            menuError = context.getString(R.string.project_pattern_unavailable)
+                            return false
+                        }
+                        try {
+                            val state = repository.loadProject(project.projectId, pattern)
+                            if (!preferences.edit().putString("last_project_id", project.projectId).commit()) {
+                                throw IOException(context.getString(R.string.last_project_save_error))
+                            }
+                            savedProgress = state
+                            selectedProjectId = project.projectId
+                            menuError = null
+                            showEditor = true
+                            return true
+                        } catch (e: InvalidProgressException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        } catch (e: IOException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        } catch (e: SecurityException) {
+                            menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                        }
+                        return false
+                    }
+
+                    LaunchedEffect(repository) { refreshProjects() }
+
+                    if (showEditor && selectedPattern != null && selectedProject != null) {
+                        val projectRepository = remember(repository, selectedProject.projectId) {
+                            ProjectProgressRepository(repository, selectedProject.projectId)
+                        }
                         PatternScreen(
                             pattern = selectedPattern,
-                            repository = repository,
+                            repository = projectRepository,
                             initialState = savedProgress,
                             quickSettingsState = quickSettings,
                             onQuickSettingsChange = { quickSettings = it },
                             onBackToMain = {
                                 savedProgress = it
                                 showEditor = false
+                                refreshProjects()
                             },
                         )
                     } else {
                         LaunchScreen(
                             patterns = patterns,
                             selectedPattern = selectedPattern,
+                            selectedProject = selectedProject,
+                            projects = projects,
                             savedProgress = savedProgress,
-                            onPatternSelected = {
-                                selectedPattern = it
-                                savedProgress = null
+                            errorMessage = menuError,
+                            onOpenProject = ::openProject,
+                            onCreateProject = { pattern, name, settings ->
+                                try {
+                                    val usedColors = pattern.usedColorIndices()
+                                    val selectedColor = pattern.palette.firstOrNull { it.id.toInt() in usedColors }?.id
+                                    val initial = SavedProgress(PatternProgress(pattern), selectedColor).withSettings(settings)
+                                    val project = repository.createProject(pattern, name, initial)
+                                    projects = projects + project
+                                    openProject(project)
+                                    true
+                                } catch (e: InvalidProgressException) {
+                                    menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                                    false
+                                } catch (e: IOException) {
+                                    menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                                    false
+                                } catch (e: SecurityException) {
+                                    menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
+                                    false
+                                }
                             },
-                            onContinue = { showEditor = true },
-                            onSave = {
-                                savedProgress?.let(repository::save)
-                            },
-                            onLoad = {
-                                savedProgress = repository.load(selectedPattern)
-                            },
+                            onContinue = { selectedProject?.let(::openProject) },
                             quickSettings = quickSettings,
                             onQuickSettingsChange = { quickSettings = it },
                         )
