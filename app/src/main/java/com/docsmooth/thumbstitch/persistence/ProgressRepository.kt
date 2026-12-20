@@ -68,6 +68,7 @@ interface ProjectRepository {
     fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary
     fun loadProject(projectId: String, pattern: Pattern): SavedProgress
     fun saveProject(projectId: String, state: SavedProgress): ProjectSummary
+    fun deleteProject(projectId: String, pattern: Pattern)
     fun replaceUnvalidatedProject(
         projectId: String,
         state: SavedProgress,

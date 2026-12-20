@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,7 +23,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -42,24 +49,36 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
+import com.docsmooth.thumbstitch.domain.GameplayMode
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
+import com.docsmooth.thumbstitch.persistence.ProjectSummary
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LaunchScreen(
     patterns: List<Pattern>,
-    selectedPattern: Pattern,
+    selectedPattern: Pattern?,
+    selectedProject: ProjectSummary?,
+    projects: List<ProjectSummary>,
     savedProgress: SavedProgress?,
-    onPatternSelected: (Pattern) -> Unit,
+    errorMessage: String?,
+    statusMessage: String?,
+    onOpenProject: (ProjectSummary) -> Boolean,
+    onCreateProject: (Pattern, String, QuickSettingsState) -> Boolean,
+    onDeleteProject: (ProjectSummary) -> Unit,
     onContinue: () -> Unit,
-    onSave: () -> Unit,
-    onLoad: () -> Unit,
     quickSettings: QuickSettingsState,
     onQuickSettingsChange: (QuickSettingsState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showPatternChooser by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var chosenPattern by remember { mutableStateOf<Pattern?>(null) }
+    var showNewProject by remember { mutableStateOf(false) }
+    var projectName by remember { mutableStateOf("") }
+    var newProjectSettings by remember { mutableStateOf(quickSettings) }
+    var projectToDelete by remember { mutableStateOf<ProjectSummary?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -103,19 +122,31 @@ fun LaunchScreen(
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 26.sp),
                 )
                 Text(
-                    stringResource(R.string.selected_pattern, selectedPattern.name),
+                    if (selectedPattern != null && selectedProject != null) {
+                        stringResource(R.string.selected_project, selectedPattern.name, selectedProject.displayName.orEmpty())
+                    } else {
+                        stringResource(R.string.no_recent_project)
+                    },
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 24.sp),
                 )
                 StatusPreviewPlaceholder()
-                LinearProgressIndicator(
-                    progress = { progressFraction(savedProgress, selectedPattern) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(onClick = onContinue, modifier = Modifier.fillMaxWidth()) {
+                if (selectedPattern != null && selectedProject != null &&
+                    savedProgress?.metadata?.projectId == selectedProject.projectId
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progressFraction(savedProgress, selectedPattern) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Button(onClick = onContinue, enabled = selectedProject != null, modifier = Modifier.fillMaxWidth()) {
                     MenuButtonLabel(stringResource(R.string.continue_button))
                 }
             }
         }
+        if (errorMessage != null && !showPatternChooser) {
+            Text(errorMessage, color = MaterialTheme.colorScheme.error)
+        }
+        if (statusMessage != null && !showPatternChooser) Text(statusMessage)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -127,21 +158,26 @@ fun LaunchScreen(
                 textAlign = TextAlign.Center,
             )
             OutlinedButton(
-                onClick = { showPatternChooser = true },
+                onClick = {
+                    chosenPattern = null
+                    showNewProject = false
+                    showPatternChooser = true
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 MenuButtonLabel(stringResource(R.string.choose_pattern))
             }
             OutlinedButton(
-                onClick = onSave,
-                enabled = savedProgress != null,
+                onClick = {},
+                enabled = false,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 MenuButtonLabel(stringResource(R.string.save_progress))
             }
-            OutlinedButton(onClick = onLoad, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
                 MenuButtonLabel(stringResource(R.string.load_progress))
             }
+            Text(stringResource(R.string.checkpoints_not_available))
         }
         OutlinedButton(
             onClick = { showSettings = true },
@@ -154,35 +190,153 @@ fun LaunchScreen(
     if (showPatternChooser) {
         ModalBottomSheet(onDismissRequest = { showPatternChooser = false }) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    stringResource(R.string.choose_pattern),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 30.sp),
-                )
-                patterns.forEach { pattern ->
+                val pattern = chosenPattern
+                if (pattern == null) {
+                    Text(stringResource(R.string.choose_pattern), style = MaterialTheme.typography.titleLarge)
+                    patterns.forEach { choice ->
+                        Button(onClick = { chosenPattern = choice }, modifier = Modifier.fillMaxWidth()) {
+                            MenuButtonLabel(choice.name)
+                        }
+                    }
+                } else if (showNewProject) {
+                    Text(stringResource(R.string.new_project_for_pattern, pattern.name), style = MaterialTheme.typography.titleLarge)
+                    OutlinedTextField(
+                        value = projectName,
+                        onValueChange = { projectName = it },
+                        label = { Text(stringResource(R.string.project_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(stringResource(R.string.gameplay_mode_title))
+                    Column(Modifier.selectableGroup()) {
+                        listOf(
+                            GameplayMode.SPLIT_SCREEN_EMOJI_KEY to R.string.gameplay_mode_option,
+                            GameplayMode.FREEFORM to R.string.freeform_policy,
+                        ).forEach { (mode, label) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().selectable(
+                                    selected = newProjectSettings.gameplayMode == mode,
+                                    role = Role.RadioButton,
+                                    onClick = { newProjectSettings = newProjectSettings.copy(gameplayMode = mode) },
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = newProjectSettings.gameplayMode == mode, onClick = null)
+                                Text(stringResource(label))
+                            }
+                        }
+                    }
+                    Text(stringResource(R.string.acceptance_policy_title))
+                    Column(Modifier.selectableGroup()) {
+                        listOf(
+                            StitchAcceptancePolicy.STRICT_ASSIST to R.string.strict_assist_policy,
+                            StitchAcceptancePolicy.FREEFORM to R.string.freeform_policy,
+                        ).forEach { (policy, label) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().selectable(
+                                    selected = newProjectSettings.acceptancePolicy == policy,
+                                    role = Role.RadioButton,
+                                    onClick = { newProjectSettings = newProjectSettings.copy(acceptancePolicy = policy) },
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = newProjectSettings.acceptancePolicy == policy, onClick = null)
+                                Text(stringResource(label))
+                            }
+                        }
+                    }
                     Button(
                         onClick = {
-                            onPatternSelected(pattern)
-                            showPatternChooser = false
+                            if (onCreateProject(pattern, projectName.trim(), newProjectSettings)) {
+                                showPatternChooser = false
+                            }
+                        },
+                        enabled = projectName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        MenuButtonLabel(stringResource(R.string.start_project))
+                    }
+                    OutlinedButton(onClick = { showNewProject = false }, modifier = Modifier.fillMaxWidth()) {
+                        MenuButtonLabel(stringResource(R.string.back_to_projects))
+                    }
+                } else {
+                    Text(stringResource(R.string.projects_for_pattern, pattern.name), style = MaterialTheme.typography.titleLarge)
+                    val matchingProjects = projects.filter {
+                        it.patternId == pattern.id && it.patternRevision == pattern.revision
+                    }
+                    if (matchingProjects.isEmpty()) Text(stringResource(R.string.no_projects_for_pattern))
+                    matchingProjects.forEach { project ->
+                        val name = project.displayName ?: stringResource(R.string.unnamed_project)
+                        val projectLabel = if (matchingProjects.count { it.displayName == project.displayName } > 1) {
+                            stringResource(R.string.project_name_with_id, name, project.projectId)
+                        } else {
+                            name
+                        }
+                        Button(
+                            onClick = { if (onOpenProject(project)) showPatternChooser = false },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            MenuButtonLabel(projectLabel)
+                        }
+                        OutlinedButton(
+                            onClick = { projectToDelete = project },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            MenuButtonLabel(stringResource(R.string.delete_named_project, projectLabel))
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            projectName = ""
+                            newProjectSettings = quickSettings
+                            showNewProject = true
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        MenuButtonLabel(pattern.name)
+                        MenuButtonLabel(stringResource(R.string.new_project))
+                    }
+                    OutlinedButton(onClick = { chosenPattern = null }, modifier = Modifier.fillMaxWidth()) {
+                        MenuButtonLabel(stringResource(R.string.back_to_patterns))
                     }
                 }
-                if (showSettings) {
-                    QuickSettingsDrawer(
-                        state = quickSettings,
-                        onStateChange = onQuickSettingsChange,
-                        onAllSettings = {},
-                        onBackToMain = { showSettings = false },
-                        onDismiss = { showSettings = false },
-                    )
-                }
+                if (errorMessage != null) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                if (statusMessage != null) Text(statusMessage)
             }
         }
+    }
+    projectToDelete?.let { project ->
+        val name = project.displayName ?: stringResource(R.string.unnamed_project)
+        val duplicates = projects.count {
+            it.patternId == project.patternId && it.patternRevision == project.patternRevision &&
+                it.displayName == project.displayName
+        } > 1
+        val projectLabel = if (duplicates) stringResource(R.string.project_name_with_id, name, project.projectId) else name
+        AlertDialog(
+            onDismissRequest = { projectToDelete = null },
+            title = { Text(stringResource(R.string.delete_project_title)) },
+            text = { Text(stringResource(R.string.delete_project_confirmation, projectLabel)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteProject(project)
+                    projectToDelete = null
+                }) { Text(stringResource(R.string.delete_project_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToDelete = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+    if (showSettings) {
+        QuickSettingsDrawer(
+            state = quickSettings,
+            onStateChange = onQuickSettingsChange,
+            onAllSettings = {},
+            onBackToMain = { showSettings = false },
+            onDismiss = { showSettings = false },
+        )
     }
 }
 

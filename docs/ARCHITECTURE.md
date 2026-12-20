@@ -376,9 +376,17 @@ centered below in gray at 40 sp.
 “Pick a pattern, make it yours.” is centered above the pattern chooser and
 save/load actions.
 
-The hub offers Continue stitching, pattern
-selection from the built-in pattern loader, and explicit save/load actions
-through the local progress repository. Import and export are intentionally
+The hub offers Continue and a built-in pattern chooser. Choosing a pattern
+shows its projects and a new-project action; creating a project requires a
+name and lets the user choose gameplay mode and acceptance policy. Other rules
+initially use the current Quick Settings. Existing projects for the same
+pattern stay independent. Manual checkpoint save/load actions are disabled
+until the checkpoint flow is implemented. A manual checkpoint will be a
+user-triggered dated snapshot, with an optional name; autosave updates the
+working project rather than creating dated snapshots. A separate recovery
+checkpoint is planned before restoring an older snapshot. Starting a new
+project keeps existing projects. The chooser also offers a confirmed,
+permanent deletion of a project and all its checkpoints. Import and export are
 deferred.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
@@ -448,7 +456,9 @@ The local persistence contract distinguishes:
   split-screen height, gameplay mode, acceptance policy, and autosave milestone;
 - **durability evidence**: monotonic `saveSequence`, pending-write evidence,
   checkpoint kind, and explicit success/failure state; and
-- **checkpoint class**: manual, autosave-milestone, or recovery.
+- **checkpoint class**: the codec recognizes manual, autosave-milestone, and
+  recovery. Autosave updates the working file; it does not create dated
+  autosave-milestone checkpoints.
 
 Legacy saves are project-identity unknown. The app must preserve that absence:
 it must not invent a project name, checkpoint name, timestamp, acceptance policy,
@@ -501,6 +511,17 @@ operation and editor integration must preserve it before calling restore.
 App-private project/checkpoint files are not backups against uninstall or device
 loss; export/import remains separate.
 
+Project deletion validates the selected working file before deleting its
+recognized working, checkpoint, backup, interrupted-write, and preserved-copy
+files. An unrecognized related file prevents deletion. Checkpoints and ancillary
+files are deleted before the working file; a failure is reported and may leave
+a partially deleted project for retry. Deleting the selected project also
+clears Continue. Project operations are serialized across repository instances
+in the same process, and stale saves cannot recreate a deleted project. This
+does not synchronize other processes or make deletion atomic across files;
+a process crash during deletion can leave a partial project without a warning.
+Crash-safe deletion and cross-process coordination remain unimplemented.
+
 The default autosave milestone is every accepted diagonal leg, including an
 incorrect stitch. The advanced `COMPLETED_CORRECT_COLOR_ROW` option is an
 autosave-only policy: removals and incorrect work remain in memory and manual
@@ -509,31 +530,138 @@ interaction is governed by issues #90 and #66 and is not inferred here.
 Restoring a project resumes the settings from the last successfully persisted
 state, not the newest unreadable or failed state.
 
-The current editor uses the existing per-pattern working save, not the
-multi-project browser. On entry it restores saved gameplay mode, acceptance
-policy, and the other persisted quick settings before continuing. Changes to
-quick settings are saved immediately, as are semantic progress changes; the
-current settings are also included when leaving the editor. Older saves with
-unknown settings retain the current session's choices rather than inferring
-their previous mode. Their settings become known only when current choices are
-subsequently saved. An old save that did not record its gameplay mode cannot
-recover that mode automatically.
+The editor uses the selected working project. On entry it restores saved
+gameplay mode, acceptance policy, and the other persisted quick settings.
+Changes to quick settings and semantic progress are saved immediately; current
+settings are also included when leaving the editor. Continue remembers the
+last opened project in app preferences; it does not yet have the crash-safe
+index or write ordering proposed below. Previously used per-pattern working
+files are not shown or migrated in the new menu; they are left untouched.
+The stakeholder confirmed that the unreleased single-user app can start with
+fresh projects. Normal protection for unvalidated project files still applies.
 
 A live autosave failure must leave unsaved work visible, pause gameplay, expose
 retry, and never be reported as success; this behavior remains to be implemented
 in the editor under #121. A pending-write marker records an attempted sequence
 and start time, but is not a crash-safe record. An atomic `.new`/`.bak`
 replacement or reboot may leave a readable older file; that evidence proves only
-that a write was attempted, not which work was lost. It therefore warns about
-possible newer unsaved work rather than claiming loss, while a readable
-legacy/current file remains an explicit fallback to the latest successfully
-persisted state.
+that a write was attempted, not which work was lost. The current editor does not
+consume that marker to display a warning. A readable legacy/current file can
+remain a fallback to the latest successfully persisted state.
 
 Restoring a checkpoint first creates a separate `RECOVERY` checkpoint containing
 the complete replaced working state. Only after that recovery checkpoint is
 durably written may the checkpoint snapshot become the working project. If
 recovery preservation fails, restore aborts and keeps the current working state
 and original checkpoint unchanged.
+
+### Proposed save coordination (#124, implementation in #121)
+
+The following is a design target, not a description of current guarantees.
+The existing marker is written with `writeText`, marker deletion is unchecked,
+project locking is process-local, and restore checkpoints only the persisted
+working state. These mechanisms do not provide the protocol below.
+
+**Serialization and ordering.** Route every operation affecting a project
+(including restore, checkpoint creation, replacement and retry) through one
+coordinator. Use a shared in-process per-project mutex and an exclusive
+cross-process file lock for the same stable project ID, held across reading,
+validation, sequence assignment and the complete write transaction. All
+writers must cooperate; neither a repository-instance monitor nor an advisory
+file lock protects against non-cooperating writers. Lock acquisition, I/O and
+sync failures are errors, never successful saves.
+
+Within the lock, compare the snapshot's expected project generation and base
+sequence against the validated durable working state. Reject a stale snapshot
+rather than allowing it to overwrite newer work; resolve it explicitly in the
+editor before retrying. Allocate the next sequence from the durable state,
+not from a timestamp or a caller's cached counter. A coordinator orders accepted
+editor snapshots, so a delayed retry cannot supersede a later edit or restore.
+After a failure, keep the newest unsaved snapshot visible and pause edits until
+the user retries or explicitly resolves the failure; never retry an obsolete
+snapshot after a project switch. A switch waits for, or explicitly resolves,
+the old project's pending operation before admitting operations on the new
+project. Session/generation tokens fence late callbacks from updating the
+newly selected project. Operations that also update the Continue index acquire
+the global index lock before the project lock; operations holding only a project
+lock must never acquire the global lock later.
+
+**Write and recovery protocol.** While holding the project lock, first validate
+the current working file and preserve any unvalidated artifacts only through
+the separately confirmed replacement path. Give each logical operation a
+unique ID and intended next sequence. Write a versioned pending record
+containing the project identity, operation ID, base sequence and intended
+sequence to a temporary file; flush and sync its contents, atomically publish
+it, and sync the parent directory before starting the working-state replacement.
+If any step fails, do not claim the marker or save is durable. Then write the
+complete snapshot, including the operation ID and intended sequence, to a
+temporary file, flush and sync it, atomically replace the working file, and sync
+the parent directory. For a working save, durably update the Continue index as
+described below before acknowledging the operation and removing the pending
+record. Sync the directory after removal; if cleanup fails, the marker may
+reappear and must be reconciled on the next open. Cleanup is not permission to
+report a failed snapshot as saved.
+
+On open, under the same lock, validate the marker and all candidate artifacts
+without destroying unreadable bytes. If the durable working state has the
+marker's operation ID and sequence, the working commit completed: reconcile
+the Continue index before durably removing the marker, without a loss warning.
+If the validated working state is still at the marker's base sequence, an
+attempt started but completion is unknown: retain the latest valid state and
+warn that newer work **may** not have been saved. A malformed marker,
+mismatched identity, unexpected sequence, or conflicting candidates requires
+an explicit recovery error, not a guessed ordering or silent cleanup. Retry
+must be idempotent by operation ID; it must not overwrite a newer sequence or
+duplicate a checkpoint.
+
+These guarantees depend on successful file and directory synchronization and
+the filesystem honoring the required atomic rename and sync semantics.
+Implementation must use APIs that surface failures and verify support on the
+target Android versions; `AtomicFile.finishWrite` alone is not evidence that
+the whole protocol succeeded. A crash before the pending record is durable, or
+before an edit is submitted to the coordinator, may leave no evidence of that
+edit. The advanced row milestone intentionally leaves intermediate work
+unpersisted; its loss is not detectable merely from a clean working file.
+No protocol can reconstruct work that was never durably recorded.
+
+**Restore and project selection.** Capture the editor's complete current
+in-memory state, including unsaved edits and settings, before restore. Under
+the project coordinator, validate the selected checkpoint, then durably create
+a distinct recovery checkpoint from that captured state before committing the
+restored working snapshot. If preservation fails, leave both the editor state
+and working file unchanged. If the subsequent replacement fails, retain the
+recovery checkpoint and editor state, report the failure, and reconcile the
+operation ID before retrying; the replacement may already have reached disk.
+The existing `restoreCheckpoint` API does not accept this in-memory state and
+must change before the menu uses it.
+
+Continue needs a durable last-successfully-worked project reference, updated
+only after a successful project commit; use a serialized, atomically persisted
+index rather than filesystem timestamps. Serialize working commits across
+projects under the global index lock and include their global order and
+operation ID in the pending record and committed snapshot. Do not start a later
+working commit while an earlier index update is unresolved. On restart, reconcile
+any committed pending operation under that lock before choosing Continue; a
+failed index update must be surfaced without claiming Continue was updated.
+Startup validates the referenced project and exact pattern revision; a missing
+or invalid target is an explicit error, not an empty project or a silently
+selected alternative. The precise project and checkpoint presentation remains
+a design hypothesis from #111.
+Existing v1/v2 migration is implemented, but migration is no longer a product
+requirement; this does not authorize discarding unvalidated files.
+
+**Validation required for implementation.** Inject failure or process death
+before and after each marker, snapshot, rename, directory-sync and cleanup
+boundary; check the resulting state and warning independently. Exercise stale
+markers, malformed records, corrupt/unsupported artifacts, sync and cleanup
+errors, and an interruption before marker publication. Race separate repository
+instances and processes, stale retries, rapid edits, switches and restore;
+assert a lower sequence never replaces a higher one. Test restore with unsaved
+edits, failed recovery creation, failed replacement and repeated retry, ensuring
+the source checkpoint and visible work survive. Test Continue across restart,
+index failure, unavailable pattern revisions and multiple projects sharing a
+pattern. Include device/filesystem interruption tests; unit fakes alone cannot
+establish power-loss durability.
 
 Pattern definitions should initially ship as versioned app assets, preferably JSON with a documented schema.
 
