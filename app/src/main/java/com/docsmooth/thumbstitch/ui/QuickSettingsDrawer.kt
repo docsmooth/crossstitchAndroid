@@ -34,8 +34,11 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.domain.GameplayMode
+import com.docsmooth.thumbstitch.domain.ProjectSettings
 import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
 import com.docsmooth.thumbstitch.domain.StitchRemoverConfig
+import com.docsmooth.thumbstitch.persistence.InvalidProgressException
+import com.docsmooth.thumbstitch.persistence.SavedProgress
 
 data class QuickSettingsState(
     val acceptancePolicy: StitchAcceptancePolicy = StitchAcceptancePolicy.FREEFORM,
@@ -76,6 +79,64 @@ data class QuickSettingsState(
         protectCompletedCells = protectCompletedCells,
     )
 }
+
+internal fun QuickSettingsState.toProjectSettings(previous: ProjectSettings? = null): ProjectSettings =
+    ProjectSettings(
+        acceptancePolicy = acceptancePolicy,
+        gameplayMode = gameplayMode,
+        autosaveMilestone = previous?.autosaveMilestone ?: ProjectSettings().autosaveMilestone,
+        cornerTolerance = cornerTolerance,
+        minimumTraversal = minimumTraversal,
+        snapDistance = snapDistance,
+        allowedConnections = allowedConnections,
+        protectCompletedCells = protectCompletedCells,
+        removerMinimumTraversal = removerMinimumTraversal,
+        removeOnePerStroke = removeOnePerStroke,
+        perpAngleTolerance = perpAngleTolerance,
+        hapticsEnabled = hapticsEnabled,
+        soundEnabled = soundEnabled,
+        guideOpacity = guideOpacity,
+        gridVisible = gridVisible,
+        splitScreenPatternHeight = splitScreenConfig.patternViewHeight,
+    )
+
+internal fun QuickSettingsState.restoreFrom(state: SavedProgress): QuickSettingsState {
+    val settings = state.settings
+    if (settings != null) {
+        return copy(
+            acceptancePolicy = settings.acceptancePolicy,
+            gameplayMode = settings.gameplayMode,
+            cornerTolerance = settings.cornerTolerance,
+            minimumTraversal = settings.minimumTraversal,
+            snapDistance = settings.snapDistance,
+            allowedConnections = settings.allowedConnections,
+            protectCompletedCells = settings.protectCompletedCells,
+            removerMinimumTraversal = settings.removerMinimumTraversal,
+            removeOnePerStroke = settings.removeOnePerStroke,
+            perpAngleTolerance = settings.perpAngleTolerance,
+            hapticsEnabled = settings.hapticsEnabled,
+            soundEnabled = settings.soundEnabled,
+            guideOpacity = settings.guideOpacity,
+            gridVisible = settings.gridVisible,
+            splitScreenConfig = SplitScreenConfig(settings.splitScreenPatternHeight),
+        )
+    }
+    val mode = state.gameplayMode?.let { name ->
+        GameplayMode.entries.firstOrNull { it.name == name }
+            ?: throw InvalidProgressException("Unknown gameplay mode: $name")
+    }
+    return copy(
+        gameplayMode = mode ?: gameplayMode,
+        acceptancePolicy = state.acceptancePolicy ?: acceptancePolicy,
+    )
+}
+
+internal fun SavedProgress.withSettings(settings: QuickSettingsState): SavedProgress =
+    copy(
+        settings = settings.toProjectSettings(this.settings),
+        acceptancePolicy = settings.acceptancePolicy,
+        gameplayMode = settings.gameplayMode.name,
+    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

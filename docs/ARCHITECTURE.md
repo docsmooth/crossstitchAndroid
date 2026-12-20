@@ -507,6 +507,16 @@ interaction is governed by issues #90 and #66 and is not inferred here.
 Restoring a project resumes the settings from the last successfully persisted
 state, not the newest unreadable or failed state.
 
+The current editor uses the existing per-pattern working save, not the
+multi-project browser. On entry it restores saved gameplay mode, acceptance
+policy, and the other persisted quick settings before continuing. Changes to
+quick settings are saved immediately, as are semantic progress changes; the
+current settings are also included when leaving the editor. Older saves with
+unknown settings retain the current session's choices rather than inferring
+their previous mode. Their settings become known only when current choices are
+subsequently saved. An old save that did not record its gameplay mode cannot
+recover that mode automatically.
+
 A live autosave failure must leave unsaved work visible, pause gameplay, expose
 retry, and never be reported as success; this behavior remains to be implemented
 in the editor under #121. A pending-write marker records an attempted sequence

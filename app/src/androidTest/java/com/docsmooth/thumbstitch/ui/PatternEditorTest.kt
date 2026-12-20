@@ -317,6 +317,41 @@ class PatternEditorTest {
     }
 
     @Test
+    fun editorPersistsGameplayModeChangesAndRestoresThemAfterRecreation() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val directory = File(context.cacheDir, "mode-progress-test-${System.nanoTime()}").apply { mkdirs() }
+        val repository = LocalProgressRepository(directory)
+        val settings = mutableStateOf(QuickSettingsState())
+        val generation = mutableIntStateOf(0)
+        try {
+            rule.setContent {
+                key(generation.intValue) {
+                    PatternEditor(
+                        pattern,
+                        repository = repository,
+                        quickSettings = settings.value,
+                        onQuickSettingsChange = { settings.value = it },
+                    )
+                }
+            }
+            rule.onNodeWithContentDescription(context.getString(R.string.quick_settings_title)).performClick()
+            rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).performClick()
+            rule.runOnIdle {
+                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, repository.load(pattern)?.settings?.gameplayMode)
+                settings.value = QuickSettingsState()
+                generation.intValue++
+            }
+            rule.onNodeWithContentDescription(context.getString(R.string.split_screen_divider)).assertExists()
+            rule.runOnIdle {
+                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, settings.value.gameplayMode)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun interruptedWriteDoesNotReplaceSavedProgressOrCreateAPartialFirstSave() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "progress-test-${System.nanoTime()}").apply { mkdirs() }
