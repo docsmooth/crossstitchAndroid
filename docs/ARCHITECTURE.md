@@ -381,7 +381,10 @@ shows its projects and a new-project action; creating a project requires a
 name and lets the user choose gameplay mode and acceptance policy. Other rules
 initially use the current Quick Settings. Existing projects for the same
 pattern stay independent. Manual checkpoint save/load actions are disabled
-until the checkpoint flow is implemented. Import and export are deferred.
+until the checkpoint flow is implemented. The stakeholder chose automatic
+date/time labels with an optional checkpoint name. Existing projects will be
+kept by default when starting a new one; a separate, confirmed deletion flow
+is planned but not implemented. Import and export are deferred.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
