@@ -524,16 +524,124 @@ retry, and never be reported as success; this behavior remains to be implemented
 in the editor under #121. A pending-write marker records an attempted sequence
 and start time, but is not a crash-safe record. An atomic `.new`/`.bak`
 replacement or reboot may leave a readable older file; that evidence proves only
-that a write was attempted, not which work was lost. It therefore warns about
-possible newer unsaved work rather than claiming loss, while a readable
-legacy/current file remains an explicit fallback to the latest successfully
-persisted state.
+that a write was attempted, not which work was lost. The current editor does not
+consume that marker to display a warning. A readable legacy/current file can
+remain a fallback to the latest successfully persisted state.
 
 Restoring a checkpoint first creates a separate `RECOVERY` checkpoint containing
 the complete replaced working state. Only after that recovery checkpoint is
 durably written may the checkpoint snapshot become the working project. If
 recovery preservation fails, restore aborts and keeps the current working state
 and original checkpoint unchanged.
+
+### Proposed save coordination (#124, implementation in #121)
+
+The following is a design target, not a description of current guarantees.
+The existing marker is written with `writeText`, deletion is unchecked,
+`@Synchronized` covers only some operations on one repository instance, and
+restore checkpoints only the persisted working state. These mechanisms do not
+provide the protocol below.
+
+**Serialization and ordering.** Route every operation affecting a project
+(including restore, checkpoint creation, replacement and retry) through one
+coordinator. Use a shared in-process per-project mutex and an exclusive
+cross-process file lock for the same stable project ID, held across reading,
+validation, sequence assignment and the complete write transaction. All
+writers must cooperate; neither a repository-instance monitor nor an advisory
+file lock protects against non-cooperating writers. Lock acquisition, I/O and
+sync failures are errors, never successful saves.
+
+Within the lock, compare the snapshot's expected project generation and base
+sequence against the validated durable working state. Reject a stale snapshot
+rather than allowing it to overwrite newer work; resolve it explicitly in the
+editor before retrying. Allocate the next sequence from the durable state,
+not from a timestamp or a caller's cached counter. A coordinator orders accepted
+editor snapshots, so a delayed retry cannot supersede a later edit or restore.
+After a failure, keep the newest unsaved snapshot visible and pause edits until
+the user retries or explicitly resolves the failure; never retry an obsolete
+snapshot after a project switch. A switch waits for, or explicitly resolves,
+the old project's pending operation before admitting operations on the new
+project. Session/generation tokens fence late callbacks from updating the
+newly selected project. Operations that also update the Continue index acquire
+the global index lock before the project lock; operations holding only a project
+lock must never acquire the global lock later.
+
+**Write and recovery protocol.** While holding the project lock, first validate
+the current working file and preserve any unvalidated artifacts only through
+the separately confirmed replacement path. Give each logical operation a
+unique ID and intended next sequence. Write a versioned pending record
+containing the project identity, operation ID, base sequence and intended
+sequence to a temporary file; flush and sync its contents, atomically publish
+it, and sync the parent directory before starting the working-state replacement.
+If any step fails, do not claim the marker or save is durable. Then write the
+complete snapshot, including the operation ID and intended sequence, to a
+temporary file, flush and sync it, atomically replace the working file, and sync
+the parent directory. For a working save, durably update the Continue index as
+described below before acknowledging the operation and removing the pending
+record. Sync the directory after removal; if cleanup fails, the marker may
+reappear and must be reconciled on the next open. Cleanup is not permission to
+report a failed snapshot as saved.
+
+On open, under the same lock, validate the marker and all candidate artifacts
+without destroying unreadable bytes. If the durable working state has the
+marker's operation ID and sequence, the working commit completed: reconcile
+the Continue index before durably removing the marker, without a loss warning.
+If the validated working state is still at the marker's base sequence, an
+attempt started but completion is unknown: retain the latest valid state and
+warn that newer work **may** not have been saved. A malformed marker,
+mismatched identity, unexpected sequence, or conflicting candidates requires
+an explicit recovery error, not a guessed ordering or silent cleanup. Retry
+must be idempotent by operation ID; it must not overwrite a newer sequence or
+duplicate a checkpoint.
+
+These guarantees depend on successful file and directory synchronization and
+the filesystem honoring the required atomic rename and sync semantics.
+Implementation must use APIs that surface failures and verify support on the
+target Android versions; `AtomicFile.finishWrite` alone is not evidence that
+the whole protocol succeeded. A crash before the pending record is durable, or
+before an edit is submitted to the coordinator, may leave no evidence of that
+edit. The advanced row milestone intentionally leaves intermediate work
+unpersisted; its loss is not detectable merely from a clean working file.
+No protocol can reconstruct work that was never durably recorded.
+
+**Restore and project selection.** Capture the editor's complete current
+in-memory state, including unsaved edits and settings, before restore. Under
+the project coordinator, validate the selected checkpoint, then durably create
+a distinct recovery checkpoint from that captured state before committing the
+restored working snapshot. If preservation fails, leave both the editor state
+and working file unchanged. If the subsequent replacement fails, retain the
+recovery checkpoint and editor state, report the failure, and reconcile the
+operation ID before retrying; the replacement may already have reached disk.
+The existing `restoreCheckpoint` API does not accept this in-memory state and
+must change before the menu uses it.
+
+Continue needs a durable last-successfully-worked project reference, updated
+only after a successful project commit; use a serialized, atomically persisted
+index rather than filesystem timestamps. Serialize working commits across
+projects under the global index lock and include their global order and
+operation ID in the pending record and committed snapshot. Do not start a later
+working commit while an earlier index update is unresolved. On restart, reconcile
+any committed pending operation under that lock before choosing Continue; a
+failed index update must be surfaced without claiming Continue was updated.
+Startup validates the referenced project and exact pattern revision; a missing
+or invalid target is an explicit error, not an empty project or a silently
+selected alternative. The precise project and checkpoint presentation remains
+a design hypothesis from #111.
+Existing v1/v2 migration is implemented, but migration is no longer a product
+requirement; this does not authorize discarding unvalidated files.
+
+**Validation required for implementation.** Inject failure or process death
+before and after each marker, snapshot, rename, directory-sync and cleanup
+boundary; check the resulting state and warning independently. Exercise stale
+markers, malformed records, corrupt/unsupported artifacts, sync and cleanup
+errors, and an interruption before marker publication. Race separate repository
+instances and processes, stale retries, rapid edits, switches and restore;
+assert a lower sequence never replaces a higher one. Test restore with unsaved
+edits, failed recovery creation, failed replacement and repeated retry, ensuring
+the source checkpoint and visible work survive. Test Continue across restart,
+index failure, unavailable pattern revisions and multiple projects sharing a
+pattern. Include device/filesystem interruption tests; unit fakes alone cannot
+establish power-loss durability.
 
 Pattern definitions should initially ship as versioned app assets, preferably JSON with a documented schema.
 
