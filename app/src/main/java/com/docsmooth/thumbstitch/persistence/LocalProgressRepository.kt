@@ -185,18 +185,17 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
     private fun readWithFallback(file: AtomicFile, pattern: Pattern): Pair<ByteArray, SavedProgress>? {
         val backup = File(file.baseFile.path + ".bak")
         var baseException: Exception? = null
-        val baseBytes: ByteArray?
-        try {
-            baseBytes = file.openRead().use { it.readBytes() }
+        val baseBytes = try {
+            file.openRead().use { it.readBytes() }
         } catch (e: Exception) {
-            baseBytes = if (file.baseFile.exists()) {
+            baseException = e
+            if (file.baseFile.exists()) {
                 try {
                     file.baseFile.readBytes()
                 } catch (_: Exception) {
                     null
                 }
             } else null
-            baseException = e
         }
         if (baseBytes != null) {
             try {
