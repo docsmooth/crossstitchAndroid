@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
@@ -33,8 +35,10 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
@@ -68,15 +72,15 @@ fun LaunchScreen(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
-                    painter = painterResource(R.mipmap.ic_launcher),
+                    painter = painterResource(R.drawable.thumbstitch_brand),
                     contentDescription = stringResource(R.string.brand_icon_description),
-                    modifier = Modifier.size(96.dp).padding(end = 8.dp),
+                    modifier = Modifier.size(64.dp),
                 )
-                BrandWordmark()
+                BrandWordmark(modifier = Modifier.weight(1f, fill = false))
             }
             Text(
                 stringResource(R.string.brand_tagline),
@@ -183,7 +187,7 @@ fun LaunchScreen(
 }
 
 @Composable
-private fun BrandWordmark() {
+private fun BrandWordmark(modifier: Modifier = Modifier) {
     val thumb = stringResource(R.string.brand_thumb)
     val stitch = stringResource(R.string.brand_stitch)
     val wordmark = buildAnnotatedString {
@@ -191,13 +195,17 @@ private fun BrandWordmark() {
         withStyle(SpanStyle(color = thumbStitchPurple)) { append(stitch) }
     }
 
-    Text(
+    BasicText(
         text = wordmark,
+        modifier = modifier,
         style = MaterialTheme.typography.displaySmall.copy(
-            fontSize = 96.sp,
-            lineHeight = 104.sp,
+            lineHeight = 1.1.em,
             fontWeight = FontWeight.Bold,
         ),
+        autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 88.sp),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
     )
 }
 
