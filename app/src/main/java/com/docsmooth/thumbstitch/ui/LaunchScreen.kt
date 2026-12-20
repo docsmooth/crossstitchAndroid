@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,8 +63,10 @@ fun LaunchScreen(
     projects: List<ProjectSummary>,
     savedProgress: SavedProgress?,
     errorMessage: String?,
+    statusMessage: String?,
     onOpenProject: (ProjectSummary) -> Boolean,
     onCreateProject: (Pattern, String, QuickSettingsState) -> Boolean,
+    onDeleteProject: (ProjectSummary) -> Unit,
     onContinue: () -> Unit,
     quickSettings: QuickSettingsState,
     onQuickSettingsChange: (QuickSettingsState) -> Unit,
@@ -74,6 +78,7 @@ fun LaunchScreen(
     var showNewProject by remember { mutableStateOf(false) }
     var projectName by remember { mutableStateOf("") }
     var newProjectSettings by remember { mutableStateOf(quickSettings) }
+    var projectToDelete by remember { mutableStateOf<ProjectSummary?>(null) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -138,9 +143,10 @@ fun LaunchScreen(
                 }
             }
         }
-        if (errorMessage != null) {
+        if (errorMessage != null && !showPatternChooser) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error)
         }
+        if (statusMessage != null && !showPatternChooser) Text(statusMessage)
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -263,11 +269,23 @@ fun LaunchScreen(
                     }
                     if (matchingProjects.isEmpty()) Text(stringResource(R.string.no_projects_for_pattern))
                     matchingProjects.forEach { project ->
+                        val name = project.displayName ?: stringResource(R.string.unnamed_project)
+                        val projectLabel = if (matchingProjects.count { it.displayName == project.displayName } > 1) {
+                            stringResource(R.string.project_name_with_id, name, project.projectId)
+                        } else {
+                            name
+                        }
                         Button(
                             onClick = { if (onOpenProject(project)) showPatternChooser = false },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            MenuButtonLabel(project.displayName ?: stringResource(R.string.unnamed_project))
+                            MenuButtonLabel(projectLabel)
+                        }
+                        OutlinedButton(
+                            onClick = { projectToDelete = project },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            MenuButtonLabel(stringResource(R.string.delete_named_project, projectLabel))
                         }
                     }
                     OutlinedButton(
@@ -285,8 +303,31 @@ fun LaunchScreen(
                     }
                 }
                 if (errorMessage != null) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                if (statusMessage != null) Text(statusMessage)
             }
         }
+    }
+    projectToDelete?.let { project ->
+        val name = project.displayName ?: stringResource(R.string.unnamed_project)
+        val duplicates = projects.count {
+            it.patternId == project.patternId && it.patternRevision == project.patternRevision &&
+                it.displayName == project.displayName
+        } > 1
+        val projectLabel = if (duplicates) stringResource(R.string.project_name_with_id, name, project.projectId) else name
+        AlertDialog(
+            onDismissRequest = { projectToDelete = null },
+            title = { Text(stringResource(R.string.delete_project_title)) },
+            text = { Text(stringResource(R.string.delete_project_confirmation, projectLabel)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteProject(project)
+                    projectToDelete = null
+                }) { Text(stringResource(R.string.delete_project_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { projectToDelete = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
     if (showSettings) {
         QuickSettingsDrawer(

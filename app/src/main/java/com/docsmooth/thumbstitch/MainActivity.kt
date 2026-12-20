@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
                     var showEditor by remember { mutableStateOf(false) }
                     var quickSettings by remember { mutableStateOf(QuickSettingsState()) }
                     var menuError by remember { mutableStateOf<String?>(null) }
+                    var menuStatus by remember { mutableStateOf<String?>(null) }
                     val selectedProject = projects.firstOrNull { it.projectId == selectedProjectId }
                     val selectedPattern = selectedProject?.let { project ->
                         patterns.firstOrNull { it.id == project.patternId && it.revision == project.patternRevision }
@@ -72,6 +73,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     fun openProject(project: ProjectSummary): Boolean {
+                        menuStatus = null
                         val pattern = patterns.firstOrNull {
                             it.id == project.patternId && it.revision == project.patternRevision
                         }
@@ -87,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             savedProgress = state
                             selectedProjectId = project.projectId
                             menuError = null
+                            menuStatus = null
                             showEditor = true
                             return true
                         } catch (e: InvalidProgressException) {
@@ -97,6 +100,40 @@ class MainActivity : ComponentActivity() {
                             menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
                         }
                         return false
+                    }
+
+                    fun deleteProject(project: ProjectSummary) {
+                        menuStatus = null
+                        val pattern = patterns.firstOrNull {
+                            it.id == project.patternId && it.revision == project.patternRevision
+                        }
+                        if (pattern == null) {
+                            menuError = context.getString(R.string.project_pattern_unavailable)
+                            return
+                        }
+                        try {
+                            repository.deleteProject(project.projectId, pattern)
+                            projects = projects.filterNot { it.projectId == project.projectId }
+                            if (selectedProjectId == project.projectId) {
+                                selectedProjectId = null
+                                savedProgress = null
+                                if (!preferences.edit().remove("last_project_id").commit()) {
+                                    menuError = context.getString(R.string.project_deleted_selection_error)
+                                    return
+                                }
+                            }
+                            menuError = null
+                            menuStatus = context.getString(
+                                R.string.project_deleted,
+                                project.displayName ?: context.getString(R.string.unnamed_project),
+                            )
+                        } catch (e: InvalidProgressException) {
+                            menuError = context.getString(R.string.project_delete_error, e.message.orEmpty())
+                        } catch (e: IOException) {
+                            menuError = context.getString(R.string.project_delete_error, e.message.orEmpty())
+                        } catch (e: SecurityException) {
+                            menuError = context.getString(R.string.project_delete_error, e.message.orEmpty())
+                        }
                     }
 
                     LaunchedEffect(repository) { refreshProjects() }
@@ -125,8 +162,10 @@ class MainActivity : ComponentActivity() {
                             projects = projects,
                             savedProgress = savedProgress,
                             errorMessage = menuError,
+                            statusMessage = menuStatus,
                             onOpenProject = ::openProject,
                             onCreateProject = { pattern, name, settings ->
+                                menuStatus = null
                                 try {
                                     val usedColors = pattern.usedColorIndices()
                                     val selectedColor = pattern.palette.firstOrNull { it.id.toInt() in usedColors }?.id
@@ -146,6 +185,7 @@ class MainActivity : ComponentActivity() {
                                     false
                                 }
                             },
+                            onDeleteProject = ::deleteProject,
                             onContinue = { selectedProject?.let(::openProject) },
                             quickSettings = quickSettings,
                             onQuickSettingsChange = { quickSettings = it },

@@ -52,6 +52,15 @@
     <string name="new_project">New project</string>
     <string name="new_project_for_pattern">New project: %1$s</string>
     <string name="project_name">Project name</string>
+    <string name="project_name_with_id">%1$s (%2$s)</string>
+    <string name="delete_named_project">Delete %1$s</string>
+    <string name="delete_project_title">Delete project?</string>
+    <string name="delete_project_confirmation">Permanently delete %1$s, all its checkpoints, and any preserved local copies? This cannot be undone.</string>
+    <string name="delete_project_confirm">Delete project</string>
+    <string name="project_deleted">Deleted project: %1$s</string>
+    <string name="project_delete_error">Could not finish deleting the project: %1$s. Some files may already have been deleted; retry deletion.</string>
+    <string name="project_deleted_selection_error">Project deleted, but Continue could not be updated.</string>
+    <string name="cancel">Cancel</string>
     <string name="start_project">Start project</string>
     <string name="back_to_projects">Back to projects</string>
     <string name="back_to_patterns">Back to patterns</string>

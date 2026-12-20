@@ -49,6 +49,76 @@ class LocalProgressRepositoryTest {
     }
 
     @Test
+    fun deletingProjectRemovesItsCheckpointsAndPreventsStaleWrites() {
+        val directory = createTempDir("thumbstitch-project-delete-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val staleRepository = LocalProgressRepository(directory)
+            val initial = SavedProgress(PatternProgress(pattern), "1")
+            val deleted = repository.createProject(pattern, "Delete", initial)
+            val kept = repository.createProject(pattern, "Keep", initial)
+            val deletedState = repository.loadProject(deleted.projectId, pattern)
+            val keptState = repository.loadProject(kept.projectId, pattern)
+            repository.createCheckpoint(deleted.projectId, "Manual", deletedState, CheckpointKind.MANUAL)
+            repository.createCheckpoint(deleted.projectId, "Recovery", deletedState, CheckpointKind.RECOVERY)
+            repository.createCheckpoint(kept.projectId, "Keep", keptState)
+            val projectFile = directory.listFiles()!!.single { it.name.startsWith("project-") && it.name.contains(deleted.projectId) }
+            File(projectFile.path + ".bak").writeText("old backup")
+            File(projectFile.path + ".new").writeText("interrupted write")
+            File(projectFile.path + ".preserved-123.copy").writeText("preserved copy")
+            val unrelated = directory.resolve("unrelated-${deleted.projectId}.txt").apply { writeText("keep") }
+
+            repository.deleteProject(deleted.projectId, pattern)
+
+            assertEquals(listOf(kept.projectId), repository.listProjects().map { it.projectId })
+            assertEquals(1, repository.listCheckpoints(kept.projectId).size)
+            assertTrue(directory.listFiles()!!.none {
+                (it.name.startsWith("project-") || it.name.startsWith("checkpoint-")) &&
+                    it.name.contains(deleted.projectId)
+            })
+            assertTrue(unrelated.exists())
+            assertThrows(InvalidProgressException::class.java) {
+                staleRepository.saveProject(deleted.projectId, deletedState)
+            }
+            assertThrows(InvalidProgressException::class.java) {
+                staleRepository.createCheckpoint(deleted.projectId, "Late", deletedState)
+            }
+            assertEquals(1, repository.listProjects().size)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deletingProjectRejectsAmbiguousArtifactsBeforeRemovingAnything() {
+        val directory = createTempDir("thumbstitch-delete-ambiguous-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val project = repository.createProject(pattern, "Keep", SavedProgress(PatternProgress(pattern), "1"))
+            val state = repository.loadProject(project.projectId, pattern)
+            repository.createCheckpoint(project.projectId, "Keep", state)
+            val projectFile = directory.listFiles()!!.single { it.name.startsWith("project-") }
+            val unknown = File(projectFile.path + ".unknown").apply { writeText("keep") }
+
+            assertThrows(InvalidProgressException::class.java) { repository.deleteProject(project.projectId, pattern) }
+            assertThrows(InvalidProgressException::class.java) { repository.deleteProject("../invalid", pattern) }
+
+            assertTrue(unknown.exists())
+            assertEquals(project.projectId, repository.loadProject(project.projectId, pattern).metadata.projectId)
+            assertEquals(1, repository.listCheckpoints(project.projectId).size)
+            assertTrue(unknown.delete())
+            val conflicting = directory.resolve("project-${"0".repeat(64)}-1-${project.projectId}.json")
+            conflicting.writeText("other project data")
+            assertThrows(InvalidProgressException::class.java) { repository.deleteProject(project.projectId, pattern) }
+            assertTrue(conflicting.exists())
+            assertTrue(projectFile.exists())
+            assertEquals(1, repository.listCheckpoints(project.projectId).size)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun workingProjectAndIndependentCheckpointsRoundTrip() {
         val directory = createTempDir("thumbstitch-project-test")
         try {

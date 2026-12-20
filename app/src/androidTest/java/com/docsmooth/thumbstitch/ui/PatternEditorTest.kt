@@ -95,15 +95,21 @@ class MainActivityNavigationTest {
     }
     @Test
     fun opensEditorAndReturnsToMainScreen() {
+        val projectName = "Navigation test ${System.nanoTime()}"
         rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
         rule.onNodeWithText("Heart").performClick()
         rule.onNodeWithText("New project").performScrollTo().performClick()
-        rule.onNodeWithText("Project name").performTextInput("Navigation test ${System.nanoTime()}")
+        rule.onNodeWithText("Project name").performTextInput(projectName)
         rule.onNodeWithText("Start project").performScrollTo().performClick()
         rule.onNodeWithText("Thread:", substring = true).assertExists()
         rule.onNodeWithContentDescription("Quick Settings").performClick()
         rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
         rule.onNodeWithText("Continue").assertExists()
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("Delete $projectName").performScrollTo().performClick()
+        rule.onNodeWithText("Delete project").performClick()
+        rule.onNodeWithText("Deleted project: $projectName").assertExists()
     }
 }
 
@@ -128,8 +134,10 @@ class PatternEditorTest {
                         projects = emptyList(),
                         savedProgress = null,
                         errorMessage = null,
+                        statusMessage = null,
                         onOpenProject = { false },
                         onCreateProject = { _, _, _ -> false },
+                        onDeleteProject = {},
                         onContinue = {},
                         quickSettings = QuickSettingsState(),
                         onQuickSettingsChange = {},
@@ -180,12 +188,14 @@ class PatternEditorTest {
                     projects = listOf(project, other),
                     savedProgress = null,
                     errorMessage = null,
+                    statusMessage = null,
                     onOpenProject = { openedProject = it; true },
                     onCreateProject = { _, name, settings ->
                         createdName = name
                         createdSettings = settings
                         true
                     },
+                    onDeleteProject = {},
                     onContinue = {},
                     quickSettings = QuickSettingsState(),
                     onQuickSettingsChange = {},
@@ -209,6 +219,76 @@ class PatternEditorTest {
             assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, createdSettings?.gameplayMode)
             assertEquals(StitchAcceptancePolicy.STRICT_ASSIST, createdSettings?.acceptancePolicy)
         }
+    }
+
+    @Test
+    fun deletingProjectRequiresConfirmationAndCanBeCancelled() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val project = ProjectSummary("one", pattern.id, pattern.revision, "My project", 1, 1)
+        var deleted: ProjectSummary? = null
+        rule.setContent {
+            ThumbStitchTheme {
+                LaunchScreen(
+                    patterns = listOf(pattern),
+                    selectedPattern = pattern,
+                    selectedProject = project,
+                    projects = listOf(project),
+                    savedProgress = null,
+                    errorMessage = null,
+                    statusMessage = null,
+                    onOpenProject = { false },
+                    onCreateProject = { _, _, _ -> false },
+                    onDeleteProject = { deleted = it },
+                    onContinue = {},
+                    quickSettings = QuickSettingsState(),
+                    onQuickSettingsChange = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("Delete My project").performScrollTo().performClick()
+        rule.onNodeWithText("Permanently delete My project, all its checkpoints, and any preserved local copies? This cannot be undone.").assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertNull(deleted) }
+        rule.onNodeWithText("Delete My project").performScrollTo().performClick()
+        rule.onNodeWithText("Delete project").performClick()
+        rule.runOnIdle { assertEquals(project, deleted) }
+    }
+
+    @Test
+    fun duplicateProjectNamesAreDistinguishedBeforeDeletion() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val first = ProjectSummary("first-id", pattern.id, pattern.revision, "Same name", 1, 1)
+        val second = ProjectSummary("second-id", pattern.id, pattern.revision, "Same name", 1, 1)
+        var deleted: ProjectSummary? = null
+        rule.setContent {
+            ThumbStitchTheme {
+                LaunchScreen(
+                    patterns = listOf(pattern),
+                    selectedPattern = pattern,
+                    selectedProject = first,
+                    projects = listOf(first, second),
+                    savedProgress = null,
+                    errorMessage = null,
+                    statusMessage = null,
+                    onOpenProject = { false },
+                    onCreateProject = { _, _, _ -> false },
+                    onDeleteProject = { deleted = it },
+                    onContinue = {},
+                    quickSettings = QuickSettingsState(),
+                    onQuickSettingsChange = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+        rule.onNodeWithText("Heart").performClick()
+        rule.onNodeWithText("Delete Same name (second-id)").performScrollTo().performClick()
+        rule.onNodeWithText("Permanently delete Same name (second-id), all its checkpoints, and any preserved local copies? This cannot be undone.").assertExists()
+        rule.onNodeWithText("Delete project").performClick()
+        rule.runOnIdle { assertEquals(second, deleted) }
     }
 
     private fun freeformColorLabel(pattern: Pattern, colorIndex: Int): String {

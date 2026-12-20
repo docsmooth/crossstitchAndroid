@@ -11,6 +11,10 @@ import java.security.MessageDigest
 import java.util.UUID
 
 class LocalProgressRepository(private val directory: File) : ProgressRepository, ProjectRepository {
+    companion object {
+        private val projectLock = Any()
+    }
+
     init {
         if (!directory.exists() && !directory.mkdirs()) {
             invalid("Could not create progress directory")
@@ -55,9 +59,9 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         }
     }
 
-    override fun listProjects(): List<ProjectSummary> {
-        if (!directory.exists()) return emptyList()
-        return directory.listFiles { file -> file.isFile && file.name.startsWith("project-") && file.name.endsWith(".json") }
+    override fun listProjects(): List<ProjectSummary> = synchronized(projectLock) {
+        if (!directory.exists()) return@synchronized emptyList()
+        directory.listFiles { file -> file.isFile && file.name.startsWith("project-") && file.name.endsWith(".json") }
             ?.sortedBy { it.name }
             ?.map { file ->
                 val header = readHeader(file)
@@ -72,7 +76,7 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
             } ?: invalid("Could not list project saves")
     }
 
-    override fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary {
+    override fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary = synchronized(projectLock) {
         if (state.progress.patternId != pattern.id || state.progress.patternRevision != pattern.revision) {
             invalid("Project state pattern identity does not match the requested pattern")
         }
@@ -82,10 +86,10 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         val saved = state.copy(metadata = metadata)
         val file = projectFile(projectId, pattern)
         atomicWrite(file) { ProgressCodec.write(saved, it) }
-        return ProjectSummary(projectId, pattern.id, pattern.revision, displayName, now, now)
+        ProjectSummary(projectId, pattern.id, pattern.revision, displayName, now, now)
     }
 
-    override fun loadProject(projectId: String, pattern: Pattern): SavedProgress {
+    override fun loadProject(projectId: String, pattern: Pattern): SavedProgress = synchronized(projectLock) {
         val file = projectFile(projectId, pattern)
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) {
             invalid("Project not found: $projectId")
@@ -95,28 +99,70 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         if (state.metadata.projectId != projectId || state.metadata.checkpointId != null) {
             invalid("Project identity mismatch: $projectId")
         }
-        return state
+        state
     }
 
-    @Synchronized
-    override fun saveProject(projectId: String, state: SavedProgress): ProjectSummary {
+    override fun saveProject(projectId: String, state: SavedProgress): ProjectSummary = synchronized(projectLock) {
         val file = projectFile(projectId, state.progress.pattern)
+        if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) {
+            invalid("Project not found: $projectId")
+        }
         validateForWrite(file, state.progress.pattern, projectId)
-        return writeProject(projectId, state, file)
+        writeProject(projectId, state, file)
     }
 
-    @Synchronized
+    override fun deleteProject(projectId: String, pattern: Pattern) = synchronized(projectLock) {
+        val canonicalId = try {
+            UUID.fromString(projectId).toString()
+        } catch (e: IllegalArgumentException) {
+            throw InvalidProgressException("Invalid project ID", e)
+        }
+        if (canonicalId != projectId) invalid("Invalid project ID")
+        val project = projectFile(projectId, pattern).baseFile
+        if (!project.isFile) invalid("Project not found: $projectId")
+        val state = project.reader(Charsets.UTF_8).use { ProgressCodec.read(pattern, it) }
+        if (state.metadata.projectId != projectId || state.metadata.checkpointId != null) {
+            invalid("Project identity mismatch: $projectId")
+        }
+        val allFiles = directory.listFiles() ?: invalid("Could not list project files for deletion")
+        if (allFiles.any {
+                it.name.startsWith("project-") && it.name.contains("-$projectId.json") &&
+                    !it.name.startsWith(project.name)
+            }
+        ) {
+            invalid("Conflicting project files; no files were deleted")
+        }
+        val suffix = """(?:\.(?:bak|new|pending))?(?:\.preserved-[A-Za-z0-9._-]+\.copy)?"""
+        val projectArtifact = Regex("^${Regex.escape(project.name)}$suffix$")
+        val checkpointArtifact = Regex(
+            """^checkpoint-[0-9a-f]{64}-[1-9][0-9]*-${Regex.escape(projectId)}-""" +
+                """[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.json$suffix$""",
+        )
+        val related = allFiles.filter {
+            it.name.startsWith(project.name) ||
+                (it.name.startsWith("checkpoint-") && it.name.contains("-$projectId-"))
+        }
+        if (related.any { !projectArtifact.matches(it.name) && !checkpointArtifact.matches(it.name) }) {
+            invalid("Unrecognized project file; no files were deleted")
+        }
+        if (related.any { !it.isFile }) invalid("Invalid project file; no files were deleted")
+        val files = related.sortedWith(compareBy<File> { it.name == project.name }.thenBy { it.name })
+        for (file in files) {
+            if (!file.delete()) invalid("Could not delete ${file.name}; some project files may already have been deleted")
+        }
+    }
+
     override fun replaceUnvalidatedProject(
         projectId: String,
         state: SavedProgress,
         confirmation: SaveReplacementConfirmation,
-    ): ProjectSummary {
+    ): ProjectSummary = synchronized(projectLock) {
         require(state.metadata.projectId == projectId && state.metadata.checkpointId == null) {
             "Working project identity does not match"
         }
         val file = projectFile(projectId, state.progress.pattern)
         preserveConfirmedOriginals(file, confirmation)
-        return writeProject(projectId, state, file)
+        writeProject(projectId, state, file)
     }
 
     private fun writeProject(projectId: String, state: SavedProgress, file: AtomicFile): ProjectSummary {
@@ -138,9 +184,9 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         return ProjectSummary(projectId, pattern.id, pattern.revision, saved.metadata.displayName, created, now)
     }
 
-    override fun listCheckpoints(projectId: String): List<CheckpointSummary> {
-        if (!directory.exists()) return emptyList()
-        return directory.listFiles { file -> file.isFile && file.name.startsWith("checkpoint-") &&
+    override fun listCheckpoints(projectId: String): List<CheckpointSummary> = synchronized(projectLock) {
+        if (!directory.exists()) return@synchronized emptyList()
+        directory.listFiles { file -> file.isFile && file.name.startsWith("checkpoint-") &&
             file.name.contains("-$projectId-") && file.name.endsWith(".json") }
             ?.sortedBy { it.name }
             ?.map { file ->
@@ -156,7 +202,7 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
                     createdAtMillis = header.createdAtMillis,
                     checkpointKind = header.checkpointKind,
                 )
-            }?.filter { it.projectId == projectId } ?: emptyList()
+            }?.filter { it.projectId == projectId } ?: invalid("Could not list checkpoints")
     }
 
     override fun createCheckpoint(
@@ -164,23 +210,24 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         displayName: String?,
         state: SavedProgress,
         kind: CheckpointKind,
-    ): CheckpointSummary {
+    ): CheckpointSummary = synchronized(projectLock) {
         if (state.metadata.projectId != projectId) invalid("Project identity mismatch: $projectId")
         if (state.metadata.checkpointId != null) invalid("Checkpoint state cannot replace a working project checkpoint")
         val pattern = state.progress.pattern
+        loadProject(projectId, pattern)
         val checkpointId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val metadata = state.metadata.copy(checkpointId = checkpointId, displayName = displayName, createdAtMillis = now, updatedAtMillis = now)
         val saved = state.copy(metadata = metadata, checkpointKind = kind)
         atomicWrite(checkpointFile(projectId, checkpointId, pattern)) { ProgressCodec.write(saved, it) }
-        return CheckpointSummary(checkpointId, projectId, pattern.id, pattern.revision, displayName, now, kind)
+        CheckpointSummary(checkpointId, projectId, pattern.id, pattern.revision, displayName, now, kind)
     }
 
     override fun restoreCheckpoint(
         projectId: String,
         checkpointId: String,
         pattern: Pattern,
-    ): Pair<SavedProgress, CheckpointSummary> {
+    ): Pair<SavedProgress, CheckpointSummary> = synchronized(projectLock) {
         val file = checkpointFile(projectId, checkpointId, pattern)
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) {
             invalid("Checkpoint not found: $checkpointId")
@@ -200,16 +247,16 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
             checkpointKind = null,
         )
         saveProject(projectId, restoredWorking)
-        return restoredWorking to recovery
+        restoredWorking to recovery
     }
 
-    override fun pendingWriteEvidence(projectId: String, pattern: Pattern): PendingWriteEvidence? {
+    override fun pendingWriteEvidence(projectId: String, pattern: Pattern): PendingWriteEvidence? = synchronized(projectLock) {
         val file = projectFile(projectId, pattern)
         val pending = File(file.baseFile.path + ".pending")
-        if (!pending.exists()) return null
+        if (!pending.exists()) return@synchronized null
         val parts = pending.readText(Charsets.UTF_8).lines()
-        if (parts.size < 5) return PendingWriteEvidence(projectId, pattern.id, pattern.revision, null, 0)
-        return PendingWriteEvidence(
+        if (parts.size < 5) return@synchronized PendingWriteEvidence(projectId, pattern.id, pattern.revision, null, 0)
+        PendingWriteEvidence(
             parts[0],
             parts[1],
             parts[2].toIntOrNull() ?: pattern.revision,

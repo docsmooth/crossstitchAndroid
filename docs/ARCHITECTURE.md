@@ -381,10 +381,13 @@ shows its projects and a new-project action; creating a project requires a
 name and lets the user choose gameplay mode and acceptance policy. Other rules
 initially use the current Quick Settings. Existing projects for the same
 pattern stay independent. Manual checkpoint save/load actions are disabled
-until the checkpoint flow is implemented. The stakeholder chose automatic
-date/time labels with an optional checkpoint name. Existing projects will be
-kept by default when starting a new one; a separate, confirmed deletion flow
-is planned but not implemented. Import and export are deferred.
+until the checkpoint flow is implemented. A manual checkpoint will be a
+user-triggered dated snapshot, with an optional name; autosave updates the
+working project rather than creating dated snapshots. A separate recovery
+checkpoint is planned before restoring an older snapshot. Starting a new
+project keeps existing projects. The chooser also offers a confirmed,
+permanent deletion of a project and all its checkpoints. Import and export are
+deferred.
 
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
@@ -453,7 +456,9 @@ The local persistence contract distinguishes:
   split-screen height, gameplay mode, acceptance policy, and autosave milestone;
 - **durability evidence**: monotonic `saveSequence`, pending-write evidence,
   checkpoint kind, and explicit success/failure state; and
-- **checkpoint class**: manual, autosave-milestone, or recovery.
+- **checkpoint class**: the codec recognizes manual, autosave-milestone, and
+  recovery. Autosave updates the working file; it does not create dated
+  autosave-milestone checkpoints.
 
 Legacy saves are project-identity unknown. The app must preserve that absence:
 it must not invent a project name, checkpoint name, timestamp, acceptance policy,
@@ -506,6 +511,17 @@ operation and editor integration must preserve it before calling restore.
 App-private project/checkpoint files are not backups against uninstall or device
 loss; export/import remains separate.
 
+Project deletion validates the selected working file before deleting its
+recognized working, checkpoint, backup, interrupted-write, and preserved-copy
+files. An unrecognized related file prevents deletion. Checkpoints and ancillary
+files are deleted before the working file; a failure is reported and may leave
+a partially deleted project for retry. Deleting the selected project also
+clears Continue. Project operations are serialized across repository instances
+in the same process, and stale saves cannot recreate a deleted project. This
+does not synchronize other processes or make deletion atomic across files;
+a process crash during deletion can leave a partial project without a warning.
+Crash-safe deletion and cross-process coordination remain unimplemented.
+
 The default autosave milestone is every accepted diagonal leg, including an
 incorrect stitch. The advanced `COMPLETED_CORRECT_COLOR_ROW` option is an
 autosave-only policy: removals and incorrect work remain in memory and manual
@@ -542,10 +558,9 @@ and original checkpoint unchanged.
 ### Proposed save coordination (#124, implementation in #121)
 
 The following is a design target, not a description of current guarantees.
-The existing marker is written with `writeText`, deletion is unchecked,
-`@Synchronized` covers only some operations on one repository instance, and
-restore checkpoints only the persisted working state. These mechanisms do not
-provide the protocol below.
+The existing marker is written with `writeText`, marker deletion is unchecked,
+project locking is process-local, and restore checkpoints only the persisted
+working state. These mechanisms do not provide the protocol below.
 
 **Serialization and ordering.** Route every operation affecting a project
 (including restore, checkpoint creation, replacement and retry) through one
