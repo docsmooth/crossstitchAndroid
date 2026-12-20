@@ -47,10 +47,13 @@ import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
 import com.docsmooth.thumbstitch.domain.CellPosition
 import com.docsmooth.thumbstitch.domain.BoardPoint
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.persistence.SavedProgress
+import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
+import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
@@ -62,6 +65,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -376,6 +380,41 @@ class PatternEditorTest {
     }
 
     @Test
+    fun editorPersistsGameplayModeChangesAndRestoresThemAfterRecreation() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val directory = File(context.cacheDir, "mode-progress-test-${System.nanoTime()}").apply { mkdirs() }
+        val repository = LocalProgressRepository(directory)
+        val settings = mutableStateOf(QuickSettingsState())
+        val generation = mutableIntStateOf(0)
+        try {
+            rule.setContent {
+                key(generation.intValue) {
+                    PatternEditor(
+                        pattern,
+                        repository = repository,
+                        quickSettings = settings.value,
+                        onQuickSettingsChange = { settings.value = it },
+                    )
+                }
+            }
+            rule.onNodeWithContentDescription(context.getString(R.string.quick_settings_title)).performClick()
+            rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).performClick()
+            rule.runOnIdle {
+                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, repository.load(pattern)?.settings?.gameplayMode)
+                settings.value = QuickSettingsState()
+                generation.intValue++
+            }
+            rule.onNodeWithContentDescription(context.getString(R.string.split_screen_divider)).assertExists()
+            rule.runOnIdle {
+                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, settings.value.gameplayMode)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun interruptedWriteDoesNotReplaceSavedProgressOrCreateAPartialFirstSave() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "progress-test-${System.nanoTime()}").apply { mkdirs() }
@@ -391,7 +430,8 @@ class PatternEditorTest {
             base.delete()
             pending.writeText("{")
             assertNull(repository.load(pattern))
-            repository.save(state)
+            val rejected = assertThrows(UnvalidatedSaveException::class.java) { repository.save(state) }
+            repository.replaceUnvalidated(state, rejected.confirmation)
             assertEquals("1", repository.load(pattern)?.selectedColorId)
         } finally {
             directory.deleteRecursively()
@@ -407,6 +447,9 @@ class PatternEditorTest {
         val red = freeformColorLabel(pattern, 1)
         val repository = object : ProgressRepository {
             override fun load(pattern: Pattern): SavedProgress? = null
+            override fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation) {
+                throw UnsupportedOperationException()
+            }
             override fun save(state: SavedProgress) {
                 if (attempts.incrementAndGet() == 1) throw java.io.IOException("Temporary failure")
                 saved = state

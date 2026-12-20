@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
@@ -89,7 +90,7 @@ fun SplitScreenPatternEditor(
     }
     // Notify parent when state changes (if callback provided)
     LaunchedEffect(state) {
-        onSharedStateChange?.invoke(state)
+        if (sharedState == null) onSharedStateChange?.invoke(state)
     }
     
     var removerMode by remember(pattern, sharedRemoverMode) {
@@ -121,11 +122,16 @@ fun SplitScreenPatternEditor(
         }
     }
     
-    fun updateState(updated: SavedProgress) {
+    fun updateState(updated: SavedProgress, settings: QuickSettingsState = quickSettings) {
         val previous = state
-        state = updated
+        val saved = updated.withSettings(settings)
+        state = saved
+        if (sharedState != null && onSharedStateChange != null) {
+            onSharedStateChange(saved)
+            return
+        }
         try {
-            repository?.saveIfChanged(previous, updated)
+            repository?.saveIfChanged(previous, saved)
             savePending = false
         } catch (_: Exception) {
             savePending = true
@@ -143,7 +149,9 @@ fun SplitScreenPatternEditor(
     fun updatePatternHeight(value: Float) {
         val height = value.coerceIn(splitScreenHeightRange)
         patternHeight = height
-        onQuickSettingsChange(quickSettings.copy(splitScreenConfig = splitScreenConfig.copy(patternViewHeight = height)))
+        val updated = quickSettings.copy(splitScreenConfig = splitScreenConfig.copy(patternViewHeight = height))
+        onQuickSettingsChange(updated)
+        if (sharedState == null) updateState(state, updated)
     }
 
     Column(modifier = modifier.fillMaxSize().onSizeChanged { contentHeight = it.height.toFloat() }) {

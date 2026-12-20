@@ -1,9 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
-enum class GameplayMode {
-    FREEFORM,
-    SPLIT_SCREEN_EMOJI_KEY,
-}
+import com.docsmooth.thumbstitch.domain.GameplayMode
 
 internal val splitScreenHeightRange = 0.3f..0.7f
 

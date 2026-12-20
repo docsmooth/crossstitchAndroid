@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -110,15 +111,20 @@ internal fun PatternEditor(
         }
     val restored = remember(pattern, repository, initialState) {
         runCatching {
-            initialState ?: repository?.load(pattern)
+            val saved = initialState ?: repository?.load(pattern)
             ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id)
+            saved to quickSettings.restoreFrom(saved)
         }
     }
     if (restored.isFailure) {
         Text(stringResource(R.string.progress_load_error), modifier = modifier.padding(16.dp))
         return
     }
-    var state by remember(pattern, repository) { mutableStateOf(restored.getOrThrow()) }
+    val (restoredState, restoredSettings) = restored.getOrThrow()
+    var state by remember(pattern, repository, initialState) { mutableStateOf(restoredState) }
+    LaunchedEffect(pattern, repository, initialState) {
+        if (restoredSettings != quickSettings) onQuickSettingsChange(restoredSettings)
+    }
     val selectedColorId = state.selectedColorId
     val progress = state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
@@ -145,11 +151,12 @@ internal fun PatternEditor(
         }
     }
 
-    fun updateState(updated: SavedProgress) {
+    fun updateState(updated: SavedProgress, settings: QuickSettingsState = quickSettings) {
         val previous = state
-        state = updated
+        val saved = updated.withSettings(settings)
+        state = saved
         try {
-            repository?.saveIfChanged(previous, updated)
+            repository?.saveIfChanged(previous, saved)
             savePending = false
         } catch (_: Exception) {
             savePending = true
@@ -159,11 +166,20 @@ internal fun PatternEditor(
     }
 
     fun leaveForMainScreen() {
+        val saved = state.withSettings(quickSettings)
         try {
-            repository?.save(state)
-            onBackToMain(state)
+            repository?.save(saved)
+            state = saved
+            onBackToMain(saved)
         } catch (_: Exception) {
             scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
+        }
+    }
+
+    fun updateQuickSettings(updated: QuickSettingsState) {
+        if (updated != quickSettings) {
+            onQuickSettingsChange(updated)
+            updateState(state, updated)
         }
     }
 
@@ -213,11 +229,11 @@ internal fun PatternEditor(
                         initialState = initialState,
                         onBackToMain = onBackToMain,
                         quickSettings = quickSettings,
-                        onQuickSettingsChange = onQuickSettingsChange,
+                        onQuickSettingsChange = ::updateQuickSettings,
                         splitScreenConfig = quickSettings.splitScreenConfig,
                         sharedState = state,
                         sharedRemoverMode = removerMode,
-                        onSharedStateChange = { newState -> state = newState },
+                        onSharedStateChange = { newState -> updateState(newState) },
                         onSharedRemoverModeChange = { newMode -> removerMode = newMode },
                     )
                 }
@@ -289,7 +305,7 @@ internal fun PatternEditor(
     if (showQuickSettings) {
         QuickSettingsDrawer(
             state = quickSettings,
-            onStateChange = onQuickSettingsChange,
+            onStateChange = ::updateQuickSettings,
             onAllSettings = { showQuickSettings = false },
             onBackToMain = {
                 showQuickSettings = false
