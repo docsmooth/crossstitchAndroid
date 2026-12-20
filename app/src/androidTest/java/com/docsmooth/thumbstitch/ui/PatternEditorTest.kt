@@ -58,6 +58,8 @@ import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
 import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.ProjectSummary
+import com.docsmooth.thumbstitch.persistence.CheckpointSummary
+import com.docsmooth.thumbstitch.domain.CheckpointKind
 import com.docsmooth.thumbstitch.persistence.PatternParser
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.BoardViewport
@@ -105,6 +107,14 @@ class MainActivityNavigationTest {
         rule.onNodeWithContentDescription("Quick Settings").performClick()
         rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
         rule.onNodeWithText("Continue").assertExists()
+        rule.onNodeWithText("Save progress").performScrollTo().performClick()
+        rule.onNodeWithText("Name (optional)").performTextInput("Before changes")
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.onNodeWithText("Progress saved.").assertExists()
+        rule.onNodeWithText("Load progress").performScrollTo().performClick()
+        rule.onNodeWithText("Before changes", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Restore", substring = false).performClick()
+        rule.onNodeWithText("Saved progress restored. Previous work was kept as a recovery point.").assertExists()
         rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
         rule.onNodeWithText("Heart").performClick()
         rule.onNodeWithText("Delete $projectName").performScrollTo().performClick()
@@ -116,6 +126,49 @@ class MainActivityNavigationTest {
 class PatternEditorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun checkpointsCanBeNamedAndRestoreRequiresConfirmation() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val project = ProjectSummary("one", pattern.id, pattern.revision, "Project", 1, 1)
+        val checkpoint = CheckpointSummary("checkpoint", "one", pattern.id, pattern.revision, "Before", 1, CheckpointKind.MANUAL)
+        var savedName: String? = "not saved"
+        var restored: CheckpointSummary? = null
+        rule.setContent {
+            ThumbStitchTheme {
+                LaunchScreen(
+                    patterns = listOf(pattern),
+                    selectedPattern = pattern,
+                    selectedProject = project,
+                    projects = listOf(project),
+                    savedProgress = null,
+                    errorMessage = null,
+                    statusMessage = null,
+                    onOpenProject = { false },
+                    onCreateProject = { _, _, _ -> false },
+                    onDeleteProject = {},
+                    onContinue = {},
+                    quickSettings = QuickSettingsState(),
+                    onQuickSettingsChange = {},
+                    checkpoints = listOf(checkpoint),
+                    onSaveCheckpoint = { savedName = it; true },
+                    onListCheckpoints = { true },
+                    onRestoreCheckpoint = { restored = it; true },
+                )
+            }
+        }
+        rule.onNodeWithText("Save progress").performScrollTo().performClick()
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.runOnIdle { assertNull(savedName) }
+        rule.onNodeWithText("Load progress").performScrollTo().performClick()
+        rule.onNodeWithText("Before", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.runOnIdle { assertNull(restored) }
+        rule.onNodeWithText("Before", substring = true).performScrollTo().performClick()
+        rule.onNodeWithText("Restore", substring = false).performClick()
+        rule.runOnIdle { assertEquals(checkpoint, restored) }
+    }
 
     @Test
     fun brandWordmarkFitsBesideIconAtDifferentWidthsAndFontScales() {
