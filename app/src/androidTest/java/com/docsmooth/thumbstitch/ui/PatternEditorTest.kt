@@ -3,6 +3,7 @@ package com.docsmooth.thumbstitch.ui
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.size
@@ -17,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.MainActivity
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
@@ -97,6 +100,54 @@ class MainActivityNavigationTest {
 class PatternEditorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun brandWordmarkFitsBesideIconAtDifferentWidthsAndFontScales() {
+        val width = mutableStateOf(240.dp)
+        val fontScale = mutableStateOf(1f)
+        rule.setContent {
+            val density = LocalDensity.current.density
+            val context = LocalContext.current
+            val pattern = remember(context) { BuiltInPatterns(context.assets).loadHeart() }
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale.value)) {
+                ThumbStitchTheme {
+                    LaunchScreen(
+                        patterns = listOf(pattern),
+                        selectedPattern = pattern,
+                        savedProgress = null,
+                        onPatternSelected = {},
+                        onContinue = {},
+                        onSave = {},
+                        onLoad = {},
+                        quickSettings = QuickSettingsState(),
+                        onQuickSettingsChange = {},
+                        modifier = Modifier.size(width.value, 700.dp),
+                    )
+                }
+            }
+        }
+
+        for (screenWidth in listOf(240.dp, 320.dp)) {
+            for (scale in listOf(1f, 2f)) {
+                rule.runOnIdle {
+                    width.value = screenWidth
+                    fontScale.value = scale
+                }
+                val icon = rule.onNodeWithContentDescription("ThumbStitch app icon").fetchSemanticsNode()
+                val wordmark = rule.onNodeWithText("ThumbStitch")
+                val textLayoutResults = mutableListOf<TextLayoutResult>()
+                wordmark.performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                    it(textLayoutResults)
+                }
+                val text = textLayoutResults.single()
+                assertEquals(1, text.lineCount)
+                assertFalse(text.hasVisualOverflow)
+                val textBounds = wordmark.fetchSemanticsNode().boundsInRoot
+                assertTrue(icon.boundsInRoot.right <= textBounds.left)
+                assertTrue(icon.boundsInRoot.center.y in textBounds.top..textBounds.bottom)
+            }
+        }
+    }
 
     private fun freeformColorLabel(pattern: Pattern, colorIndex: Int): String {
         val emoji = EmojiRandomizer.getEmojiForColor(colorIndex, EmojiRandomizer.patternSeed(pattern.id))

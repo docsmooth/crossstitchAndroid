@@ -1,7 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
@@ -28,7 +29,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
@@ -69,17 +70,17 @@ fun LaunchScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.thumbstitch_brand),
-                contentDescription = stringResource(R.string.brand_icon_description),
-                modifier = Modifier.size(96.dp),
-            )
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val fontSizeSp = minOf(
-                    88f,
-                    maxWidth.value * 0.25f / LocalDensity.current.fontScale,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.thumbstitch_brand),
+                    contentDescription = stringResource(R.string.brand_icon_description),
+                    modifier = Modifier.size(64.dp),
                 )
-                BrandWordmark(fontSizeSp)
+                BrandWordmark(modifier = Modifier.weight(1f, fill = false))
             }
             Text(
                 stringResource(R.string.brand_tagline),
@@ -186,7 +187,7 @@ fun LaunchScreen(
 }
 
 @Composable
-private fun BrandWordmark(fontSizeSp: Float) {
+private fun BrandWordmark(modifier: Modifier = Modifier) {
     val thumb = stringResource(R.string.brand_thumb)
     val stitch = stringResource(R.string.brand_stitch)
     val wordmark = buildAnnotatedString {
@@ -194,13 +195,14 @@ private fun BrandWordmark(fontSizeSp: Float) {
         withStyle(SpanStyle(color = thumbStitchPurple)) { append(stitch) }
     }
 
-    Text(
+    BasicText(
         text = wordmark,
+        modifier = modifier,
         style = MaterialTheme.typography.displaySmall.copy(
-            fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp * 1.1f).sp,
+            lineHeight = 1.1.em,
             fontWeight = FontWeight.Bold,
         ),
+        autoSize = TextAutoSize.StepBased(minFontSize = 1.sp, maxFontSize = 88.sp),
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,
