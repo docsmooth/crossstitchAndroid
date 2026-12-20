@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.StitchRecognizerConfig
 import com.docsmooth.thumbstitch.domain.StitchRemoverConfig
 

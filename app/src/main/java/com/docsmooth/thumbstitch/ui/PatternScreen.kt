@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.docsmooth.thumbstitch.R
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress

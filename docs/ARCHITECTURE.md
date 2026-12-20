@@ -432,21 +432,91 @@ Persist:
 
 A simple local persistence implementation is sufficient initially. Prefer a repository interface so the first implementation can use DataStore or a small serialized representation without committing the domain model to a storage mechanism. Room is unnecessary until data relationships/querying justify it.
 
-The local progress repository stores one atomic app-private JSON file per pattern
-ID and revision, with the SHA-256 of the UTF-8 ID and the revision in the
-filename. Save schema version 2 contains `schemaVersion`, `patternId`,
-`patternRevision`, nullable `selectedColorId` (null means fabric), and a sparse
-`cells` array. Each cell has zero-based `row` and `column`, `colorId`, and a
-nonempty `connections` array using the stable names `BACKSLASH`, `SLASH`, `TOP`,
-`BOTTOM`, `LEFT`, and `RIGHT`. Pattern revision and save schema version are
-independent. Version 2 also has a `longStitches` array whose entries contain
-`startRow`, `startColumn`, `endRow`, `endColumn`, and `colorId`. Version 1 saves
-remain readable and have no long stitches; saves are written as version 2.
-Unknown versions, invalid cells or long stitches, or mismatched identities are
-rejected without overwriting the save; a different pattern revision has its own
-file. Changes to stitched connections or selected color are saved immediately,
-including the final leg completing one color in a row; partial rows are saved too.
-Viewport, transient strokes, and last-played time are not currently saved.
+The local persistence contract distinguishes:
+
+- **pattern identity**: stable `patternId` plus positive `patternRevision`;
+- **save schema identity**: `schemaVersion`, independent of pattern identity;
+- **working project identity**: nullable `projectId` and project display metadata;
+- **checkpoint identity**: nullable `checkpointId` scoped to a project;
+- **semantic stitch state**: sparse cells and long stitches; and
+- **resume state**: nullable `selectedColorId`, `acceptancePolicy`, and
+  `gameplayMode`.
+- **complete project settings**: tolerance, traversal, snapping, allowed
+  connections, remover behavior, haptics, sound, guide opacity, grid visibility,
+  split-screen height, gameplay mode, acceptance policy, and autosave milestone;
+- **durability evidence**: monotonic `saveSequence`, pending-write evidence,
+  checkpoint kind, and explicit success/failure state; and
+- **checkpoint class**: manual, autosave-milestone, or recovery.
+
+Legacy saves are project-identity unknown. The app must preserve that absence:
+it must not invent a project name, checkpoint name, timestamp, acceptance policy,
+or gameplay mode. Legacy v1/v2 metadata is represented as `unknown`, not as a
+default or inferred value.
+
+Schema version 1 is the original sparse-cell format and has no long stitches.
+Schema version 2 adds `longStitches`. Both remain readable. Schema version 3 is
+the stable project-save contract and is written for new and migrated saves. It
+contains all v2 fields plus required, nullable project metadata fields:
+`projectId`, `checkpointId`, `displayName`, `createdAtMillis`,
+`updatedAtMillis`, `acceptancePolicy`, `gameplayMode`, `settings`,
+`saveSequence`, `checkpointKind`, and `recoveryWarning`. Nullable means unknown
+or not applicable; it does not mean a value should be guessed. Unknown future
+schema versions, missing required v3 fields, malformed JSON, duplicate fields,
+trailing content, invalid cells or stitches, unavailable patterns, and
+mismatched pattern ID/revision are explicit errors.
+
+Each sparse cell has zero-based `row` and `column`, `colorId`, and a nonempty
+`connections` array using `BACKSLASH`, `SLASH`, `TOP`, `BOTTOM`, `LEFT`, or
+`RIGHT`. A long stitch has `startRow`, `startColumn`, `endRow`, `endColumn`, and
+`colorId`. Cells and long stitches use pattern coordinates and remain independent
+of the viewport. Viewport, transient strokes, and last-played time are not saved.
+
+Migrations are compatibility transforms only. v1 is migrated by adding an empty
+long-stitch set; v2 is migrated by retaining all semantic state. There is no
+automatic remapping of geometry across pattern revisions. Older pattern revisions
+remain addressable by their own save files. If a requested pattern revision is
+unavailable or a save does not match the loaded revision, the repository reports
+an explicit incompatibility and does not load an empty project or substitute a
+different revision.
+
+Before a v1/v2 save is converted in place, the repository preserves its original
+bytes in a versioned `.legacy-v1` or `.legacy-v2` file and uses an atomic write
+for the v3 replacement. A failed migration leaves the original save and legacy
+copy intact and can be retried. Unsupported or corrupt saves are never
+overwritten, and a failed project/checkpoint write does not replace the previous
+complete file.
+
+Working projects and checkpoints use independently addressable app-private files.
+The repository can enumerate projects and checkpoints, create a project or
+checkpoint, load/save a working project, and restore a checkpoint read-only.
+Restoring a checkpoint returns a saved snapshot; it does not modify the
+checkpoint or automatically discard or overwrite current working-project state.
+The caller must explicitly save the returned snapshot as the working project.
+App-private project/checkpoint files are not backups against uninstall or device
+loss; export/import remains separate.
+
+The default autosave milestone is every accepted diagonal leg, including an
+incorrect stitch. The advanced `COMPLETED_CORRECT_COLOR_ROW` option is an
+autosave-only policy: removals and incorrect work remain in memory and manual
+checkpoints remain available at all times. The exact color-row and color-lock
+interaction is governed by issues #90 and #66 and is not inferred here.
+Restoring a project resumes the settings from the last successfully persisted
+state, not the newest unreadable or failed state.
+
+A live autosave failure leaves unsaved work visible, pauses gameplay, exposes
+the retry operation, and must never be reported as success. A pending-write
+marker records attempted sequence and start time. An atomic `.new`/`.bak`
+replacement or reboot may leave a readable older file; that evidence proves only
+that a write was attempted, not which work was lost. It therefore warns about
+possible newer unsaved work rather than claiming loss, while a readable
+legacy/current file remains an explicit fallback to the latest successfully
+persisted state.
+
+Restoring a checkpoint first creates a separate `RECOVERY` checkpoint containing
+the complete replaced working state. Only after that recovery checkpoint is
+durably written may the checkpoint snapshot become the working project. If
+recovery preservation fails, restore aborts and keeps the current working state
+and original checkpoint unchanged.
 
 Pattern definitions should initially ship as versioned app assets, preferably JSON with a documented schema.
 

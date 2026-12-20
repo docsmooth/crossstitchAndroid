@@ -14,6 +14,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.StringReader
 import java.io.StringWriter
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 
 class ProgressCodecTest {
     private val pattern = Pattern(
@@ -135,6 +136,49 @@ class ProgressCodecTest {
             assertThrows(json, InvalidProgressException::class.java) {
                 ProgressCodec.read(pattern, StringReader(json))
             }
+        }
+    }
+
+    @Test
+    fun v3RoundTripsProjectMetadataAndLegacyMetadataRemainsUnknown() {
+        val metadata = SaveMetadata(
+            projectId = "project-1",
+            checkpointId = null,
+            displayName = "Heart checkpoint",
+            createdAtMillis = 100,
+            updatedAtMillis = 200,
+        )
+        val state = SavedProgress(
+            PatternProgress(pattern),
+            "1",
+            metadata,
+            StitchAcceptancePolicy.STRICT_ASSIST,
+            "SPLIT_SCREEN_EMOJI_KEY",
+        )
+        val output = StringWriter()
+        ProgressCodec.write(state, output)
+        val restored = ProgressCodec.read(pattern, StringReader(output.toString()))
+        assertEquals(metadata, restored.metadata)
+        assertEquals(StitchAcceptancePolicy.STRICT_ASSIST, restored.acceptancePolicy)
+        assertEquals("SPLIT_SCREEN_EMOJI_KEY", restored.gameplayMode)
+
+        val v1 = ProgressCodec.read(
+            pattern,
+            StringReader("""{"schemaVersion":1,"patternId":"test","patternRevision":2,"selectedColorId":null,"cells":[]}"""),
+        )
+        assertEquals(SaveMetadata.UNKNOWN, v1.metadata)
+        assertNull(v1.acceptancePolicy)
+        assertNull(v1.gameplayMode)
+    }
+
+    @Test
+    fun v3RejectsMissingMetadataAndUnsupportedFutureVersions() {
+        val valid = """{"schemaVersion":3,"patternId":"test","patternRevision":2,"projectId":"p","checkpointId":null,"displayName":"Name","createdAtMillis":1,"updatedAtMillis":2,"recoveryWarning":null,"selectedColorId":null,"acceptancePolicy":"FREEFORM","gameplayMode":"FREEFORM","settings":null,"saveSequence":null,"checkpointKind":null,"cells":[],"longStitches":[]}"""
+        assertThrows(InvalidProgressException::class.java) {
+            ProgressCodec.read(pattern, StringReader(valid.replace("\"projectId\":\"p\",", "")))
+        }
+        assertThrows(InvalidProgressException::class.java) {
+            ProgressCodec.read(pattern, StringReader(valid.replace("\"schemaVersion\":3", "\"schemaVersion\":4")))
         }
     }
 }
