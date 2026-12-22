@@ -67,6 +67,7 @@ import com.docsmooth.thumbstitch.rendering.BoardViewport
 import com.docsmooth.thumbstitch.rendering.PatternGrid
 import com.docsmooth.thumbstitch.rendering.ScreenPoint
 import com.docsmooth.thumbstitch.rendering.fitBoard
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -126,6 +127,56 @@ class MainActivityNavigationTest {
         rule.onNodeWithText("Delete $projectName").performScrollTo().performClick()
         rule.onNodeWithText("Delete project").performClick()
         rule.onNodeWithText("Deleted project: $projectName").assertExists()
+    }
+
+    @Test
+    fun continueRejectsUnavailableRevisionAndPreservesProjectAndCheckpoints() {
+        rule.waitForIdle()
+        val context = rule.activity.applicationContext
+        val bundled = BuiltInPatterns(context.assets).loadHeart()
+        val unavailable = bundled.copy(revision = bundled.revision + 1)
+        val repository = LocalProgressRepository(context.filesDir)
+        val selection = File(context.filesDir, ".last-project")
+        val previousSelection = selection.takeIf { it.exists() }?.readBytes()
+        val color = unavailable.palette.first().id
+        val progress = PatternProgress(unavailable).withStitch(CellPosition(0, 0), StitchConnection.SLASH, color)
+        val project = repository.createProject(unavailable, "Unavailable revision test", SavedProgress(progress, color))
+
+        fun projectFiles() = requireNotNull(context.filesDir.listFiles { file ->
+            (file.name.startsWith("project-") || file.name.startsWith("checkpoint-")) &&
+                project.projectId in file.name
+        })
+
+        try {
+            val working = repository.openProject(project.projectId, unavailable)
+            repository.createCheckpoint(project.projectId, "Before changes", working.copy(selectedColorId = null))
+            val originals = projectFiles().associate { it.name to it.readBytes() }
+            assertEquals(2, originals.size)
+
+            rule.activityRule.scenario.recreate()
+            val unavailableMessage = context.getString(R.string.project_pattern_unavailable)
+            rule.onNodeWithText(unavailableMessage).assertExists()
+            rule.onNodeWithText(context.getString(R.string.continue_button)).performScrollTo().performClick()
+            rule.onNodeWithText(unavailableMessage).assertExists()
+            rule.onNodeWithText(context.getString(R.string.continue_stitching)).assertExists()
+            rule.onNodeWithText("Thread:", substring = true).assertDoesNotExist()
+
+            val after = projectFiles().associateBy { it.name }
+            assertEquals(originals.keys, after.keys)
+            originals.forEach { (name, bytes) ->
+                assertArrayEquals(name, bytes, after.getValue(name).readBytes())
+            }
+        } finally {
+            try {
+                projectFiles().forEach { assertTrue("Could not remove ${it.name}", it.delete()) }
+            } finally {
+                if (previousSelection != null) {
+                    selection.writeBytes(previousSelection)
+                } else if (selection.exists()) {
+                    assertTrue("Could not remove test project selection", selection.delete())
+                }
+            }
+        }
     }
 }
 
