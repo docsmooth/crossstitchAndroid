@@ -770,6 +770,11 @@ Game-domain tests:
 - completion calculation
 - serialization round trip
 
+JVM tests parse the checked-in heart, small cow, and large cow assets with the
+real parser and verify their stable IDs, revisions, dimensions, and selected
+cell indexes at late runs and board edges. The heart also covers empty fabric;
+both cows have stitched backgrounds.
+
 ### 15.2 Compose/instrumentation tests
 
 Cover:

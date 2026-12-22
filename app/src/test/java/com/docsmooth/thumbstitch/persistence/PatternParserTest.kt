@@ -40,8 +40,9 @@ class PatternParserTest {
 
     @Test
     fun loadsActualHeartAsset() {
-        val asset = File("src/main/assets/patterns/heart.json")
-        val pattern = asset.reader().use(PatternParser::parse)
+        val pattern = parseAsset("heart.json")
+        assertEquals("heart-001", pattern.id)
+        assertEquals(1, pattern.revision)
         assertEquals(20, pattern.width)
         assertEquals(20, pattern.height)
         assertEquals(0, pattern.rows[0].colorIndexAt(10))
@@ -49,6 +50,36 @@ class PatternParserTest {
         assertEquals(1, pattern.rows[16].colorIndexAt(9))
         assertEquals(0, pattern.rows[19].colorIndexAt(10))
     }
+
+    @Test
+    fun loadsActualSmallCowAsset() {
+        val pattern = parseAsset("charlotte-grandma-cow-small.json")
+        assertEquals("grandma-cow-001", pattern.id)
+        assertEquals(1, pattern.revision)
+        assertEquals(28, pattern.width)
+        assertEquals(22, pattern.height)
+        assertEquals(1, pattern.rows[18].colorIndexAt(22))
+        assertEquals(6, pattern.rows[18].colorIndexAt(23))
+        assertEquals(6, pattern.rows[18].colorIndexAt(24))
+        assertEquals(1, pattern.rows[18].colorIndexAt(25))
+        assertEquals(1, pattern.rows[21].colorIndexAt(27))
+    }
+
+    @Test
+    fun loadsActualLargeCowAsset() {
+        val pattern = parseAsset("charlotte-grandma-cow-big.json")
+        assertEquals("grandma-cow-003", pattern.id)
+        assertEquals(1, pattern.revision)
+        assertEquals(56, pattern.width)
+        assertEquals(43, pattern.height)
+        assertEquals(6, pattern.rows[36].colorIndexAt(49))
+        assertEquals(3, pattern.rows[36].colorIndexAt(50))
+        assertEquals(1, pattern.rows[36].colorIndexAt(51))
+        assertEquals(1, pattern.rows[42].colorIndexAt(55))
+    }
+
+    private fun parseAsset(fileName: String) =
+        File("src/main/assets/patterns", fileName).reader().use(PatternParser::parse)
 
     @Test
     fun rejectsInvalidPatterns() {
