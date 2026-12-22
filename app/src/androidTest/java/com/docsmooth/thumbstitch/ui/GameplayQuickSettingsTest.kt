@@ -39,8 +39,6 @@ import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import com.docsmooth.thumbstitch.persistence.PatternParser
-import com.docsmooth.thumbstitch.persistence.ProgressRepository
-import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.fitBoard
@@ -70,14 +68,15 @@ class GameplayQuickSettingsTest {
 
     @Test
     fun strictAssistRejectsWrongColorButFreeformCommitsTheSameStroke() {
-        val repository = showEditor()
+        val session = showEditor()
         openQuickSettings()
         rule.onNodeWithText(text(R.string.strict_assist_policy)).performScrollTo().performClick()
         pressBack()
 
         val board = boards()[0]
         drawBackslash(board, column = 2)
-        assertCommitted(repository)
+        rule.onNodeWithText(text(R.string.wrong_thread_color)).assertExists()
+        assertCommitted(session)
 
         openQuickSettings()
         // The Freeform mode row is already selected; select the other Freeform row (policy).
@@ -86,15 +85,15 @@ class GameplayQuickSettingsTest {
         pressBack()
 
         drawBackslash(board, column = 2)
-        assertCommitted(repository, 2)
+        assertCommitted(session, 2)
     }
 
     @Test
     fun removerSwitchChangesTheSameSwipeFromFirstCrossingToBoth() {
         // Save in reverse order so the assertion distinguishes crossing order from insertion order.
-        val repository = showEditor(savedColumns = listOf(1, 0))
+        val session = showEditor(savedColumns = listOf(1, 0))
         val board = boards()[0]
-        assertCommitted(repository, 0, 1)
+        assertCommitted(session, 0, 1)
 
         openQuickSettings()
         removeOneSwitch().assertIsOn()
@@ -102,18 +101,18 @@ class GameplayQuickSettingsTest {
 
         toggleRemover()
         board.swipeOnBoard(0.1f, 0.85f, 1.9f, 0.15f)
-        assertCommitted(repository, 1)
+        assertCommitted(session, 1)
 
         toggleRemover()
         drawBackslash(board, column = 0)
-        assertCommitted(repository, 0, 1)
+        assertCommitted(session, 0, 1)
         openQuickSettings()
         removeOneSwitch().performClick().assertIsOff()
         pressBack()
 
         toggleRemover()
         board.swipeOnBoard(0.1f, 0.85f, 1.9f, 0.15f)
-        assertCommitted(repository)
+        assertCommitted(session)
     }
 
     @Test
@@ -130,7 +129,7 @@ class GameplayQuickSettingsTest {
 
     @Test
     fun gameplayReferenceShowsSavedAndLiveStitchesWithoutLosingTheEmojiGuide() {
-        val repository = showEditor(
+        val session = showEditor(
             savedColumns = listOf(0),
             settings = QuickSettingsState(
                 gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
@@ -152,14 +151,14 @@ class GameplayQuickSettingsTest {
         assertTrue("The untouched guide shows a symbol on fabric", fabricArgb in guide && guide.any { it != fabricArgb })
 
         drawBackslash(board, column = 1)
-        assertCommitted(repository, 0, 1)
+        assertCommitted(session, 0, 1)
         val added = stitchPatch(1)
         assertTrue("The new stitch is visible in the reference", threadArgb in added)
         assertEquals(guide, guidePatch())
 
         toggleRemover()
         board.swipeOnBoard(0.1f, 0.9f, 0.9f, 0.1f)
-        assertCommitted(repository, 1)
+        assertCommitted(session, 1)
         val removed = stitchPatch(0)
         assertTrue("The removed stitch is no longer visible in the reference", threadArgb !in removed)
         assertEquals(added, stitchPatch(1))
@@ -169,28 +168,29 @@ class GameplayQuickSettingsTest {
     private fun showEditor(
         savedColumns: List<Int> = emptyList(),
         settings: QuickSettingsState = QuickSettingsState(),
-    ): RecordingRepository {
+    ): EditorSaveSession {
         val progress = savedColumns.fold(PatternProgress(pattern)) { progress, column ->
             progress.withStitch(CellPosition(0, column), backslash, threadId)
         }
-        val repository = RecordingRepository(SavedProgress(progress, threadId).withSettings(settings))
+        val session = EditorSaveSession(SavedProgress(progress, threadId).withSettings(settings))
         rule.setContent {
             var quickSettings by remember { mutableStateOf(settings) }
             ThumbStitchTheme {
                 PatternEditor(
                     pattern = pattern,
-                    repository = repository,
+                    initialState = session.initialState,
+                    editorSession = session,
                     quickSettings = quickSettings,
                     onQuickSettingsChange = { quickSettings = it },
                 )
             }
         }
-        return repository
+        return session
     }
 
-    private fun assertCommitted(repository: RecordingRepository, vararg columns: Int) {
+    private fun assertCommitted(session: EditorSaveSession, vararg columns: Int) {
         rule.runOnIdle {
-            val progress = repository.latest.progress
+            val progress = session.state.progress
             assertEquals(
                 columns.associate { CellPosition(0, it) to (threadId to setOf(backslash)) },
                 progress.cells.mapValues { (_, stitch) -> stitch.colorId to stitch.connections },
@@ -257,16 +257,5 @@ class GameplayQuickSettingsTest {
                 for (col in x(from) until x(to)) add(pixels[col, row].toArgb())
             }
         }
-    }
-
-    private class RecordingRepository(var latest: SavedProgress) : ProgressRepository {
-        override fun load(pattern: Pattern): SavedProgress = latest
-
-        override fun save(state: SavedProgress) {
-            latest = state
-        }
-
-        override fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation) =
-            error("The fixture always loads valid progress")
     }
 }
