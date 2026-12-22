@@ -227,6 +227,7 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         projectId: String,
         checkpointId: String,
         pattern: Pattern,
+        currentState: SavedProgress?,
     ): Pair<SavedProgress, CheckpointSummary> = synchronized(projectLock) {
         val file = checkpointFile(projectId, checkpointId, pattern)
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) {
@@ -237,17 +238,39 @@ class LocalProgressRepository(private val directory: File) : ProgressRepository,
         if (state.metadata.projectId != projectId || state.metadata.checkpointId != checkpointId) {
             invalid("Checkpoint identity mismatch: $projectId/$checkpointId")
         }
-        val current = loadProject(projectId, pattern)
+        val persisted = loadProject(projectId, pattern)
+        val current = currentState ?: persisted
+        if (current.metadata.projectId != projectId || current.metadata.checkpointId != null ||
+            current.progress.patternId != pattern.id || current.progress.patternRevision != pattern.revision
+        ) invalid("Current state does not match the project being restored")
         val recoveryName = "Recovery before restoring $checkpointId"
         val recovery = createCheckpoint(projectId, recoveryName, current, CheckpointKind.RECOVERY)
-        val workingMetadata = current.metadata.copy(checkpointId = null, updatedAtMillis = System.currentTimeMillis())
+        if (currentState != null && !sameProjectContent(currentState, persisted)) {
+            createCheckpoint(projectId, "Persisted recovery before restoring $checkpointId", persisted, CheckpointKind.RECOVERY)
+        }
+        val workingMetadata = persisted.metadata.copy(checkpointId = null, updatedAtMillis = System.currentTimeMillis())
         val restoredWorking = state.copy(
             metadata = workingMetadata,
-            saveSequence = (current.saveSequence ?: 0) + 1,
+            saveSequence = (persisted.saveSequence ?: 0) + 1,
             checkpointKind = null,
         )
         saveProject(projectId, restoredWorking)
         restoredWorking to recovery
+    }
+
+    private fun sameProjectContent(first: SavedProgress, second: SavedProgress): Boolean {
+        val left = first.progress
+        val right = second.progress
+        return left.cells.size == right.cells.size &&
+            left.cells.all { (position, cell) ->
+                val other = right.cells[position]
+                other != null && cell.colorId == other.colorId && cell.connections == other.connections
+            } &&
+            left.longStitches == right.longStitches &&
+            first.selectedColorId == second.selectedColorId &&
+            first.settings == second.settings &&
+            first.acceptancePolicy == second.acceptancePolicy &&
+            first.gameplayMode == second.gameplayMode
     }
 
     override fun pendingWriteEvidence(projectId: String, pattern: Pattern): PendingWriteEvidence? = synchronized(projectLock) {

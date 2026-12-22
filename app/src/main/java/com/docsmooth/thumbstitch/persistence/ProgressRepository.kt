@@ -81,7 +81,12 @@ interface ProjectRepository {
         state: SavedProgress,
         kind: CheckpointKind = CheckpointKind.MANUAL,
     ): CheckpointSummary
-    fun restoreCheckpoint(projectId: String, checkpointId: String, pattern: Pattern): Pair<SavedProgress, CheckpointSummary>
+    fun restoreCheckpoint(
+        projectId: String,
+        checkpointId: String,
+        pattern: Pattern,
+        currentState: SavedProgress? = null,
+    ): Pair<SavedProgress, CheckpointSummary>
     fun pendingWriteEvidence(projectId: String, pattern: Pattern): PendingWriteEvidence?
 }
 

@@ -380,11 +380,12 @@ The hub offers Continue and a built-in pattern chooser. Choosing a pattern
 shows its projects and a new-project action; creating a project requires a
 name and lets the user choose gameplay mode and acceptance policy. Other rules
 initially use the current Quick Settings. Existing projects for the same
-pattern stay independent. Manual checkpoint save/load actions are disabled
-until the checkpoint flow is implemented. A manual checkpoint will be a
-user-triggered dated snapshot, with an optional name; autosave updates the
-working project rather than creating dated snapshots. A separate recovery
-checkpoint is planned before restoring an older snapshot. Starting a new
+pattern stay independent. The main menu saves a dated checkpoint with an
+optional name for the selected project, lists its checkpoints, and confirms
+before restoring. Autosave updates the working project rather than creating
+dated snapshots. Restoration first creates a separate recovery checkpoint.
+Manual checkpoint creation from inside the editor remains unimplemented.
+Starting a new
 project keeps existing projects. The chooser also offers a confirmed,
 permanent deletion of a project and all its checkpoints. Import and export are
 deferred.
@@ -505,9 +506,12 @@ device-loss backups. The confirmation UI is not yet implemented.
 Working projects and checkpoints use independently addressable app-private files.
 The repository can enumerate projects and checkpoints, create a project or
 checkpoint, load/save a working project, and restore a checkpoint. Restoring
-first checkpoints the persisted working state and then replaces it; it does not
-modify the source checkpoint. Unsaved in-memory work is not yet covered by this
-operation and editor integration must preserve it before calling restore.
+first checkpoints the supplied in-memory working state, if present, or the
+persisted state otherwise. If the in-memory and persisted content differ, it
+preserves both as recovery checkpoints before replacing the working file. It
+does not modify the source checkpoint. A restore failure can leave recovery
+checkpoints and may have reached disk; the user is told to check recovery
+points. The editor must successfully save before returning to the main menu.
 App-private project/checkpoint files are not backups against uninstall or device
 loss; export/import remains separate.
 
@@ -550,17 +554,17 @@ consume that marker to display a warning. A readable legacy/current file can
 remain a fallback to the latest successfully persisted state.
 
 Restoring a checkpoint first creates a separate `RECOVERY` checkpoint containing
-the complete replaced working state. Only after that recovery checkpoint is
-durably written may the checkpoint snapshot become the working project. If
-recovery preservation fails, restore aborts and keeps the current working state
-and original checkpoint unchanged.
+the complete replaced working state. If recovery preservation fails, restore
+aborts before replacing the working state and leaves the original checkpoint
+unchanged. The stronger flush and crash-safety guarantees below are not yet
+implemented.
 
 ### Proposed save coordination (#124, implementation in #121)
 
 The following is a design target, not a description of current guarantees.
 The existing marker is written with `writeText`, marker deletion is unchecked,
-project locking is process-local, and restore checkpoints only the persisted
-working state. These mechanisms do not provide the protocol below.
+and project locking is process-local. These mechanisms do not provide the
+protocol below.
 
 **Serialization and ordering.** Route every operation affecting a project
 (including restore, checkpoint creation, replacement and retry) through one
@@ -632,8 +636,8 @@ restored working snapshot. If preservation fails, leave both the editor state
 and working file unchanged. If the subsequent replacement fails, retain the
 recovery checkpoint and editor state, report the failure, and reconcile the
 operation ID before retrying; the replacement may already have reached disk.
-The existing `restoreCheckpoint` API does not accept this in-memory state and
-must change before the menu uses it.
+The current restore API accepts this in-memory state, but it does not yet
+provide the operation IDs or durable ordering described here.
 
 Continue needs a durable last-successfully-worked project reference, updated
 only after a successful project commit; use a serialized, atomically persisted

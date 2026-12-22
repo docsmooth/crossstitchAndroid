@@ -170,6 +170,66 @@ class LocalProgressRepositoryTest {
     }
 
     @Test
+    fun restorePreservesUnsavedAndPersistedWorkAsSeparateRecoveryPoints() {
+        val directory = createTempDir("thumbstitch-restore-unsaved-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val project = repository.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
+            val initial = repository.loadProject(project.projectId, pattern)
+            val checkpoint = repository.createCheckpoint(project.projectId, null, initial)
+            val persisted = initial.copy(
+                progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1"),
+            )
+            repository.saveProject(project.projectId, persisted)
+            val unsaved = persisted.copy(
+                progress = persisted.progress.withStitch(CellPosition(0, 1), StitchConnection.BACKSLASH, "2"),
+            )
+
+            val (restored, recovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern, unsaved)
+
+            assertTrue(restored.progress.cells.isEmpty())
+            val recoveries = repository.listCheckpoints(project.projectId).filter { it.checkpointKind == CheckpointKind.RECOVERY }
+            assertEquals(2, recoveries.size)
+            val recoveredStates = recoveries.map { summary ->
+                val file = directory.listFiles()!!.single { it.name.contains(summary.checkpointId) }
+                file.reader().use { ProgressCodec.read(pattern, it) }
+            }
+            assertTrue(recoveredStates.any { it.progress.cells.keys == unsaved.progress.cells.keys && it.metadata.checkpointId == recovery.checkpointId })
+            assertTrue(recoveredStates.any { it.progress.cells.keys == persisted.progress.cells.keys })
+            assertEquals(CheckpointKind.MANUAL, repository.listCheckpoints(project.projectId).single { it.checkpointId == checkpoint.checkpointId }.checkpointKind)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreFailureKeepsWorkingStateAndRecoveryCheckpoint() {
+        val directory = createTempDir("thumbstitch-restore-failure-test")
+        try {
+            val repository = LocalProgressRepository(directory)
+            val project = repository.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
+            val initial = repository.loadProject(project.projectId, pattern)
+            val checkpoint = repository.createCheckpoint(project.projectId, null, initial)
+            val current = initial.copy(progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1"))
+            repository.saveProject(project.projectId, current)
+            val workingFile = directory.listFiles()!!.single { it.name.startsWith("project-") && it.name.endsWith(".json") }
+            val original = workingFile.readBytes()
+            File(workingFile.path + ".new").writeText("interrupted")
+
+            assertThrows(UnvalidatedSaveException::class.java) {
+                repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern, current)
+            }
+
+            assertTrue(original.contentEquals(workingFile.readBytes()))
+            assertTrue(repository.loadProject(project.projectId, pattern).progress.cells.containsKey(CellPosition(0, 0)))
+            assertEquals(1, repository.listCheckpoints(project.projectId).count { it.checkpointKind == CheckpointKind.RECOVERY })
+            assertEquals(1, repository.listCheckpoints(project.projectId).count { it.checkpointKind == CheckpointKind.MANUAL })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun legacyMigrationPreservesOriginalAndCannotOverwriteCorruptSave() {
         val directory = createTempDir("thumbstitch-migration-test")
         try {

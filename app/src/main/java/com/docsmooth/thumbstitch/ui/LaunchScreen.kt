@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,8 @@ import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
+import com.docsmooth.thumbstitch.domain.CheckpointKind
+import com.docsmooth.thumbstitch.persistence.CheckpointSummary
 import com.docsmooth.thumbstitch.persistence.ProjectSummary
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 
@@ -71,6 +74,10 @@ fun LaunchScreen(
     quickSettings: QuickSettingsState,
     onQuickSettingsChange: (QuickSettingsState) -> Unit,
     modifier: Modifier = Modifier,
+    checkpoints: List<CheckpointSummary> = emptyList(),
+    onSaveCheckpoint: (String?) -> Boolean = { false },
+    onListCheckpoints: () -> Boolean = { false },
+    onRestoreCheckpoint: (CheckpointSummary) -> Boolean = { false },
 ) {
     var showPatternChooser by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
@@ -79,6 +86,11 @@ fun LaunchScreen(
     var projectName by remember { mutableStateOf("") }
     var newProjectSettings by remember { mutableStateOf(quickSettings) }
     var projectToDelete by remember { mutableStateOf<ProjectSummary?>(null) }
+    var showSaveCheckpoint by remember { mutableStateOf(false) }
+    var showCheckpoints by remember { mutableStateOf(false) }
+    var checkpointName by remember { mutableStateOf("") }
+    var checkpointToRestore by remember { mutableStateOf<CheckpointSummary?>(null) }
+    val context = LocalContext.current
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -143,7 +155,7 @@ fun LaunchScreen(
                 }
             }
         }
-        if (errorMessage != null && !showPatternChooser) {
+        if (errorMessage != null && !showPatternChooser && !showCheckpoints && !showSaveCheckpoint) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error)
         }
         if (statusMessage != null && !showPatternChooser) Text(statusMessage)
@@ -168,16 +180,22 @@ fun LaunchScreen(
                 MenuButtonLabel(stringResource(R.string.choose_pattern))
             }
             OutlinedButton(
-                onClick = {},
-                enabled = false,
+                onClick = {
+                    checkpointName = ""
+                    showSaveCheckpoint = true
+                },
+                enabled = selectedProject != null && selectedPattern != null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 MenuButtonLabel(stringResource(R.string.save_progress))
             }
-            OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { if (onListCheckpoints()) showCheckpoints = true },
+                enabled = selectedProject != null && selectedPattern != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 MenuButtonLabel(stringResource(R.string.load_progress))
             }
-            Text(stringResource(R.string.checkpoints_not_available))
         }
         OutlinedButton(
             onClick = { showSettings = true },
@@ -185,6 +203,84 @@ fun LaunchScreen(
         ) {
             MenuButtonLabel(stringResource(R.string.settings))
         }
+    }
+
+    if (showSaveCheckpoint) {
+        AlertDialog(
+            onDismissRequest = { showSaveCheckpoint = false },
+            title = { Text(stringResource(R.string.save_checkpoint_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.save_checkpoint_description))
+                    OutlinedTextField(
+                        value = checkpointName,
+                        onValueChange = { checkpointName = it },
+                        label = { Text(stringResource(R.string.checkpoint_optional_name)) },
+                        singleLine = true,
+                    )
+                    if (errorMessage != null) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (onSaveCheckpoint(checkpointName.trim().ifEmpty { null })) showSaveCheckpoint = false
+                }) { Text(stringResource(R.string.save_checkpoint_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveCheckpoint = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    if (showCheckpoints) {
+        ModalBottomSheet(onDismissRequest = { showCheckpoints = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.checkpoint_list_title), style = MaterialTheme.typography.titleLarge)
+                if (checkpoints.isEmpty()) Text(stringResource(R.string.no_checkpoints))
+                checkpoints.sortedByDescending { it.createdAtMillis }.forEach { checkpoint ->
+                    val date = checkpoint.createdAtMillis?.let {
+                        val value = java.util.Date(it)
+                        context.getString(
+                            R.string.checkpoint_date_time,
+                            android.text.format.DateFormat.getDateFormat(context).format(value),
+                            android.text.format.DateFormat.getTimeFormat(context).format(value),
+                        )
+                    } ?: stringResource(R.string.checkpoint_unknown_date)
+                    val kind = when (checkpoint.checkpointKind) {
+                        CheckpointKind.MANUAL -> stringResource(R.string.manual_checkpoint)
+                        CheckpointKind.RECOVERY -> stringResource(R.string.recovery_checkpoint)
+                        CheckpointKind.AUTOSAVE_MILESTONE -> stringResource(R.string.autosave_checkpoint)
+                        null -> stringResource(R.string.unknown_checkpoint)
+                    }
+                    val name = checkpoint.displayName?.takeIf { it.isNotBlank() }
+                    val label = if (name == null) "$kind - $date" else "$kind - $date - $name"
+                    OutlinedButton(
+                        onClick = { checkpointToRestore = checkpoint },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { MenuButtonLabel(label) }
+                }
+                if (errorMessage != null) Text(errorMessage, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    checkpointToRestore?.let { checkpoint ->
+        AlertDialog(
+            onDismissRequest = { checkpointToRestore = null },
+            title = { Text(stringResource(R.string.restore_checkpoint_title)) },
+            text = { Text(stringResource(R.string.restore_checkpoint_confirmation)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (onRestoreCheckpoint(checkpoint)) showCheckpoints = false
+                    checkpointToRestore = null
+                }) { Text(stringResource(R.string.restore_checkpoint_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { checkpointToRestore = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 
     if (showPatternChooser) {

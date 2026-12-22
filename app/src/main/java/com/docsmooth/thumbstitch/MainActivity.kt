@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
+import com.docsmooth.thumbstitch.persistence.CheckpointSummary
 import com.docsmooth.thumbstitch.persistence.InvalidProgressException
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
 import com.docsmooth.thumbstitch.persistence.ProjectProgressRepository
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
                     var quickSettings by remember { mutableStateOf(QuickSettingsState()) }
                     var menuError by remember { mutableStateOf<String?>(null) }
                     var menuStatus by remember { mutableStateOf<String?>(null) }
+                    var checkpoints by remember { mutableStateOf<List<CheckpointSummary>>(emptyList()) }
                     val selectedProject = projects.firstOrNull { it.projectId == selectedProjectId }
                     val selectedPattern = selectedProject?.let { project ->
                         patterns.firstOrNull { it.id == project.patternId && it.revision == project.patternRevision }
@@ -136,6 +138,33 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    fun checkpointAction(restore: Boolean = false, action: () -> Unit): Boolean {
+                        menuError = null
+                        menuStatus = null
+                        return try {
+                            action()
+                            true
+                        } catch (e: InvalidProgressException) {
+                            menuError = context.getString(
+                                if (restore) R.string.checkpoint_restore_error else R.string.checkpoint_error,
+                                e.message.orEmpty(),
+                            )
+                            false
+                        } catch (e: IOException) {
+                            menuError = context.getString(
+                                if (restore) R.string.checkpoint_restore_error else R.string.checkpoint_error,
+                                e.message.orEmpty(),
+                            )
+                            false
+                        } catch (e: SecurityException) {
+                            menuError = context.getString(
+                                if (restore) R.string.checkpoint_restore_error else R.string.checkpoint_error,
+                                e.message.orEmpty(),
+                            )
+                            false
+                        }
+                    }
+
                     LaunchedEffect(repository) { refreshProjects() }
 
                     if (showEditor && selectedPattern != null && selectedProject != null) {
@@ -189,6 +218,39 @@ class MainActivity : ComponentActivity() {
                             onContinue = { selectedProject?.let(::openProject) },
                             quickSettings = quickSettings,
                             onQuickSettingsChange = { quickSettings = it },
+                            checkpoints = checkpoints,
+                            onSaveCheckpoint = { name ->
+                                checkpointAction {
+                                    val project = requireNotNull(selectedProject)
+                                    val pattern = requireNotNull(selectedPattern)
+                                    val state = savedProgress?.takeIf { it.metadata.projectId == project.projectId }
+                                        ?: repository.loadProject(project.projectId, pattern)
+                                    repository.createCheckpoint(project.projectId, name, state)
+                                    menuStatus = context.getString(R.string.checkpoint_saved)
+                                }
+                            },
+                            onListCheckpoints = {
+                                checkpointAction {
+                                    val project = requireNotNull(selectedProject)
+                                    checkpoints = repository.listCheckpoints(project.projectId)
+                                }
+                            },
+                            onRestoreCheckpoint = { checkpoint ->
+                                checkpointAction(restore = true) {
+                                    val project = requireNotNull(selectedProject)
+                                    val pattern = requireNotNull(selectedPattern)
+                                    if (checkpoint.projectId != project.projectId ||
+                                        checkpoint.patternId != pattern.id ||
+                                        checkpoint.patternRevision != pattern.revision
+                                    ) throw InvalidProgressException("Checkpoint does not match the selected project")
+                                    val current = savedProgress?.takeIf { it.metadata.projectId == project.projectId }
+                                    val (restored, _) = repository.restoreCheckpoint(
+                                        project.projectId, checkpoint.checkpointId, pattern, current,
+                                    )
+                                    savedProgress = restored
+                                    menuStatus = context.getString(R.string.checkpoint_restored)
+                                }
+                            },
                         )
                     }
                 }
