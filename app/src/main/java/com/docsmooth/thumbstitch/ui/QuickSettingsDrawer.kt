@@ -147,6 +147,7 @@ fun QuickSettingsDrawer(
     onBackToMain: () -> Unit = {},
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaveCheckpoint: (() -> Unit)? = null,
 ) {
     var showAdvancedSettings by remember { mutableStateOf(false) }
 
@@ -172,6 +173,7 @@ fun QuickSettingsDrawer(
                     onAdvancedSettings = { showAdvancedSettings = true },
                     onAllSettings = onAllSettings,
                     onBackToMain = onBackToMain,
+                    onSaveCheckpoint = onSaveCheckpoint,
                 )
             }
         }
@@ -185,6 +187,7 @@ private fun MainSettingsContent(
     onAdvancedSettings: () -> Unit,
     onAllSettings: () -> Unit,
     onBackToMain: () -> Unit,
+    onSaveCheckpoint: (() -> Unit)?,
 ) {
     Text(
         stringResource(R.string.quick_settings_title),
@@ -306,6 +309,11 @@ private fun MainSettingsContent(
     }
     TextButton(onClick = onAllSettings) {
         QuickSettingsBodyText(stringResource(R.string.all_settings))
+    }
+    if (onSaveCheckpoint != null) {
+        TextButton(onClick = onSaveCheckpoint) {
+            QuickSettingsBodyText(stringResource(R.string.save_progress))
+        }
     }
     TextButton(onClick = onBackToMain) {
         QuickSettingsBodyText(stringResource(R.string.back_to_main_screen))
