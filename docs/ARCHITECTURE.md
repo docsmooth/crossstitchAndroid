@@ -490,7 +490,9 @@ automatic remapping of geometry across pattern revisions. Older pattern revision
 remain addressable by their own save files. If a requested pattern revision is
 unavailable or a save does not match the loaded revision, the repository reports
 an explicit incompatibility and does not load an empty project or substitute a
-different revision.
+different revision. Continue reports the unavailable revision without changing
+the working save or its checkpoints, even if the same pattern ID is bundled at
+a different revision.
 
 Before a v1/v2 save is converted in place, the repository preserves its original
 bytes in a versioned `.legacy-v1` or `.legacy-v2` file and uses an atomic write
