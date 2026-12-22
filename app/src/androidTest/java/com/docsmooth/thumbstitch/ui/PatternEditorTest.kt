@@ -58,6 +58,7 @@ import com.docsmooth.thumbstitch.persistence.SaveReplacementConfirmation
 import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.ProjectSummary
+import com.docsmooth.thumbstitch.persistence.ProjectProgressRepository
 import com.docsmooth.thumbstitch.persistence.CheckpointSummary
 import com.docsmooth.thumbstitch.domain.CheckpointKind
 import com.docsmooth.thumbstitch.persistence.PatternParser
@@ -104,6 +105,11 @@ class MainActivityNavigationTest {
         rule.onNodeWithText("Project name").performTextInput(projectName)
         rule.onNodeWithText("Start project").performScrollTo().performClick()
         rule.onNodeWithText("Thread:", substring = true).assertExists()
+        rule.activityRule.scenario.recreate()
+        rule.onNodeWithText("Thread:", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Quick Settings").performClick()
+        rule.onNodeWithText("Save progress").performScrollTo().performClick()
+        rule.onNodeWithText("Progress saved.").assertExists()
         rule.onNodeWithContentDescription("Quick Settings").performClick()
         rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
         rule.onNodeWithText("Continue").assertExists()
@@ -630,11 +636,13 @@ class PatternEditorTest {
     }
 
     @Test
-    fun failedSaveIsRetriedWithoutAnotherEdit() {
+    fun failedSavePausesUntilUserRetriesWithoutAnotherEdit() {
         val attempts = AtomicInteger()
+        val generation = mutableIntStateOf(0)
         var saved: SavedProgress? = null
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val session = EditorSaveSession(SavedProgress(PatternProgress(pattern), "1"))
         val red = freeformColorLabel(pattern, 1)
         val repository = object : ProgressRepository {
             override fun load(pattern: Pattern): SavedProgress? = null
@@ -647,14 +655,82 @@ class PatternEditorTest {
             }
         }
         rule.setContent {
-            PatternEditor(pattern, repository = repository)
+            key(generation.intValue) { PatternEditor(pattern, repository = repository, editorSession = session) }
         }
         rule.onNodeWithText("Thread: $red").performClick()
         rule.onNodeWithText("Fabric (not stitchable)").performClick()
-        rule.waitUntil(timeoutMillis = 10_000) { attempts.get() >= 2 }
+        rule.onNodeWithText(context.getString(R.string.progress_save_failed_title)).assertExists()
+        rule.runOnIdle { generation.intValue++ }
+        rule.onNodeWithText(context.getString(R.string.progress_save_failed_title)).assertExists()
+        assertEquals(1, attempts.get())
+        rule.onNodeWithText(context.getString(R.string.progress_retry)).performClick()
+        rule.onNodeWithText("Thread: Fabric (not stitchable)").assertExists()
         rule.runOnIdle {
             assertEquals(2, attempts.get())
             assertNull(saved?.selectedColorId)
+        }
+    }
+
+    @Test
+    fun workingProjectCommitAndContinueReopenOnAndroidStorage() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = java.nio.file.Files.createTempDirectory(context.filesDir.toPath(), "project-test-").toFile()
+        try {
+            val pattern = BuiltInPatterns(context.assets).loadHeart()
+            val repository = LocalProgressRepository(directory)
+            val project = repository.createProject(pattern, "Test", SavedProgress(PatternProgress(pattern), "1"))
+            val initial = repository.openProject(project.projectId, pattern)
+            val snapshot = initial.copy(selectedColorId = null)
+            val committed = repository.saveProject(project.projectId, snapshot)
+            val restarted = LocalProgressRepository(directory)
+            assertEquals(project.projectId, restarted.lastOpenedProjectId())
+            val reopened = restarted.openProject(project.projectId, pattern)
+            assertEquals(committed.saveSequence, reopened.saveSequence)
+            assertNull(reopened.selectedColorId)
+            assertNull(reopened.metadata.recoveryWarning)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autosaveKeepsAnAcceptedIncorrectLegButNotACancelledStroke() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "leg-test-").toFile()
+        try {
+            val pattern = BuiltInPatterns(context.assets).loadSmallCow()
+            val cell = (0 until pattern.height).asSequence().flatMap { row ->
+                (0 until pattern.width).asSequence().map { CellPosition(row, it) }
+            }.first { pattern.targetColorAt(it) != null }
+            val wrongColor = pattern.palette.first { it.id != pattern.targetColorAt(cell)?.id }.id
+            val repository = LocalProgressRepository(directory)
+            val project = repository.createProject(pattern, "Test", SavedProgress(PatternProgress(pattern), wrongColor))
+            val editorRepository = ProjectProgressRepository(repository, project.projectId)
+            rule.setContent { PatternEditor(pattern, repository = editorRepository) }
+            val board = rule.onNodeWithContentDescription(
+                context.getString(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height),
+            )
+            val size = board.fetchSemanticsNode().size
+            val padding = minOf(with(rule.density) { 48.dp.toPx() }, size.width / 4f, size.height / 4f)
+            val layout = fitBoard(size.width.toFloat(), size.height.toFloat(), pattern.width, pattern.height, padding)
+            val start = Offset(layout.left + cell.column * layout.cellSize, layout.top + cell.row * layout.cellSize)
+            val end = start + Offset(layout.cellSize, layout.cellSize)
+            board.performTouchInput {
+                down(start)
+                moveTo(end)
+                cancel()
+            }
+            rule.runOnIdle { assertTrue(editorRepository.load(pattern).progress.cells.isEmpty()) }
+
+            board.performTouchInput { swipe(start, end, durationMillis = 300) }
+            rule.runOnIdle {
+                val reopened = LocalProgressRepository(directory).loadProject(project.projectId, pattern)
+                assertEquals(1L, reopened.saveSequence)
+                assertEquals(wrongColor, reopened.progress.cells[cell]?.colorId)
+                assertEquals(setOf(StitchConnection.BACKSLASH), reopened.progress.cells[cell]?.connections)
+            }
+        } finally {
+            directory.deleteRecursively()
         }
     }
 
