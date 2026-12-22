@@ -1,5 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
+import android.content.Context
 import android.graphics.drawable.AdaptiveIconDrawable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
+import androidx.test.espresso.Espresso.pressBack
 import com.docsmooth.thumbstitch.R
 import com.docsmooth.thumbstitch.MainActivity
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
@@ -76,6 +79,7 @@ import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.io.StringReader
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivityNavigationTest {
@@ -95,31 +99,111 @@ class MainActivityNavigationTest {
         assertEquals(1, textLayoutResults.single().lineCount)
         assertFalse(textLayoutResults.single().hasVisualOverflow)
     }
+
     @Test
-    fun opensEditorAndReturnsToMainScreen() {
-        val projectName = "Navigation test ${System.nanoTime()}"
-        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
-        rule.onNodeWithText("Heart").performClick()
-        rule.onNodeWithText("New project").performScrollTo().performClick()
-        rule.onNodeWithText("Project name").performTextInput(projectName)
-        rule.onNodeWithText("Start project").performScrollTo().performClick()
-        rule.onNodeWithText("Thread:", substring = true).assertExists()
-        rule.onNodeWithContentDescription("Quick Settings").performClick()
-        rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
-        rule.onNodeWithText("Continue").assertExists()
-        rule.onNodeWithText("Save progress").performScrollTo().performClick()
-        rule.onNodeWithText("Name (optional)").performTextInput("Before changes")
-        rule.onNodeWithText("Save", substring = false).performClick()
-        rule.onNodeWithText("Progress saved.").assertExists()
-        rule.onNodeWithText("Load progress").performScrollTo().performClick()
-        rule.onNodeWithText("Before changes", substring = true).performScrollTo().performClick()
-        rule.onNodeWithText("Restore", substring = false).performClick()
-        rule.onNodeWithText("Saved progress restored. Previous work was kept as a recovery point.").assertExists()
-        rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
-        rule.onNodeWithText("Heart").performClick()
-        rule.onNodeWithText("Delete $projectName").performScrollTo().performClick()
-        rule.onNodeWithText("Delete project").performClick()
-        rule.onNodeWithText("Deleted project: $projectName").assertExists()
+    fun reopensExistingProjectAndRestoresCheckpointAndRecovery() {
+        val context = rule.activity.applicationContext
+        val repository = LocalProgressRepository(context.filesDir)
+        val preferences = context.getSharedPreferences("project_menu", Context.MODE_PRIVATE)
+        val previousProjectId = preferences.getString("last_project_id", null)
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val projectName = "Checkpoint test ${UUID.randomUUID()}"
+        val checkpointName = "First stitch leg"
+        val cell = CellPosition(7, 7)
+        val board = rule.onNodeWithContentDescription(
+            context.getString(R.string.pattern_grid_description, pattern.name, pattern.width, pattern.height),
+        )
+
+        fun chooseHeart() {
+            rule.onNodeWithText("Choose a pattern").performScrollTo().performClick()
+            rule.onNodeWithText(pattern.name).performClick()
+        }
+
+        fun backToMain() {
+            rule.onNodeWithContentDescription("Quick Settings").performClick()
+            rule.onNodeWithText("Back to main screen").performScrollTo().performClick()
+            rule.onNodeWithText("Continue").assertExists()
+        }
+
+        fun stitch(connection: StitchConnection) {
+            val size = board.fetchSemanticsNode().size
+            val padding = minOf(with(rule.density) { 48.dp.toPx() }, size.width / 4f, size.height / 4f)
+            val layout = fitBoard(size.width.toFloat(), size.height.toFloat(), pattern.width, pattern.height, padding)
+            val start = cell.intersection(connection.start)
+            val end = cell.intersection(connection.end)
+            board.performTouchInput {
+                swipe(
+                    Offset(layout.left + start.column * layout.cellSize, layout.top + start.row * layout.cellSize),
+                    Offset(layout.left + end.column * layout.cellSize, layout.top + end.row * layout.cellSize),
+                    durationMillis = 300,
+                )
+            }
+        }
+
+        fun assertConnections(projectId: String, vararg expected: StitchConnection) {
+            val progress = repository.loadProject(projectId, pattern).progress
+            assertEquals(mapOf(cell to expected.toSet()), progress.cells.mapValues { it.value.connections })
+        }
+
+        try {
+            chooseHeart()
+            rule.onNodeWithText("New project").performScrollTo().performClick()
+            rule.onNodeWithText("Project name").performTextInput(projectName)
+            rule.onNodeWithText("Start project").performScrollTo().performClick()
+            board.assertIsDisplayed()
+            val projectId = repository.listProjects().single { it.displayName == projectName }.projectId
+            stitch(StitchConnection.BACKSLASH)
+            backToMain()
+            assertConnections(projectId, StitchConnection.BACKSLASH)
+
+            rule.onNodeWithText("Save progress").performScrollTo().performClick()
+            rule.onNodeWithText("Name (optional)").performTextInput(checkpointName)
+            rule.onNodeWithText("Save").performClick()
+            rule.onNodeWithText("Progress saved.").assertExists()
+            val source = repository.listCheckpoints(projectId).single()
+            assertEquals(checkpointName, source.displayName)
+            assertEquals(CheckpointKind.MANUAL, source.checkpointKind)
+
+            rule.onNodeWithText("Continue").performScrollTo().performClick()
+            stitch(StitchConnection.SLASH)
+            backToMain()
+            assertConnections(projectId, StitchConnection.BACKSLASH, StitchConnection.SLASH)
+
+            chooseHeart()
+            rule.onNodeWithText(projectName).performScrollTo().performClick()
+            board.assertIsDisplayed()
+            rule.onNodeWithText("Continue").assertDoesNotExist()
+            backToMain()
+            assertConnections(projectId, StitchConnection.BACKSLASH, StitchConnection.SLASH)
+
+            rule.onNodeWithText("Load progress").performScrollTo().performClick()
+            rule.onNodeWithText(checkpointName, substring = true).performScrollTo().performClick()
+            rule.onNodeWithText("Restore").performClick()
+            rule.onNodeWithText("Saved progress restored. Previous work was kept as a recovery point.").assertExists()
+            assertConnections(projectId, StitchConnection.BACKSLASH)
+            val checkpoints = repository.listCheckpoints(projectId)
+            assertTrue(source in checkpoints)
+            val recovery = checkpoints.single { it.checkpointKind == CheckpointKind.RECOVERY }
+
+            rule.onNodeWithText("Load progress").performScrollTo().performClick()
+            rule.onNodeWithText(checkpointName, substring = true).performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText(requireNotNull(recovery.displayName), substring = true).performScrollTo().performClick()
+            rule.onNodeWithText("Restore").performClick()
+            rule.onNodeWithText("Saved progress restored. Previous work was kept as a recovery point.").assertExists()
+            assertConnections(projectId, StitchConnection.BACKSLASH, StitchConnection.SLASH)
+
+            chooseHeart()
+            rule.onNodeWithText("Delete $projectName").performScrollTo().performClick()
+            rule.onNodeWithText("Delete project").performClick()
+            rule.onNodeWithText("Deleted project: $projectName").assertExists()
+        } finally {
+            rule.runOnIdle {
+                repository.listProjects().singleOrNull { it.displayName == projectName }?.let {
+                    repository.deleteProject(it.projectId, pattern)
+                }
+                check(preferences.edit().putString("last_project_id", previousProjectId).commit())
+            }
+        }
     }
 }
 
@@ -168,6 +252,94 @@ class PatternEditorTest {
         rule.onNodeWithText("Before", substring = true).performScrollTo().performClick()
         rule.onNodeWithText("Restore", substring = false).performClick()
         rule.runOnIdle { assertEquals(checkpoint, restored) }
+    }
+
+    @Test
+    fun selectedProjectShowsEmptyCheckpointsAndKeepsFailedActionsRetryable() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val pattern = BuiltInPatterns(context.assets).loadHeart()
+        val project = ProjectSummary("one", pattern.id, pattern.revision, "Project", 1, 1)
+        val checkpointName = "Retry checkpoint"
+        val checkpoint = CheckpointSummary(
+            "checkpoint", project.projectId, pattern.id, pattern.revision, checkpointName, 1, CheckpointKind.MANUAL,
+        )
+        val saveError = "Could not save this checkpoint."
+        val restoreError = "Could not restore this checkpoint."
+        val saved = context.getString(R.string.checkpoint_saved)
+        val restored = context.getString(R.string.checkpoint_restored)
+        val error = mutableStateOf<String?>(null)
+        val status = mutableStateOf<String?>(null)
+        val checkpoints = mutableStateOf<List<CheckpointSummary>>(emptyList())
+        val saveAttempts = mutableListOf<String?>()
+        val restoreAttempts = mutableListOf<CheckpointSummary>()
+        rule.setContent {
+            ThumbStitchTheme {
+                LaunchScreen(
+                    patterns = listOf(pattern),
+                    selectedPattern = pattern,
+                    selectedProject = project,
+                    projects = listOf(project),
+                    savedProgress = null,
+                    errorMessage = error.value,
+                    statusMessage = status.value,
+                    onOpenProject = { false },
+                    onCreateProject = { _, _, _ -> false },
+                    onDeleteProject = {},
+                    onContinue = {},
+                    quickSettings = QuickSettingsState(),
+                    onQuickSettingsChange = {},
+                    checkpoints = checkpoints.value,
+                    onListCheckpoints = { true },
+                    onSaveCheckpoint = { name ->
+                        saveAttempts += name
+                        val success = saveAttempts.size > 1
+                        error.value = if (success) null else saveError
+                        status.value = if (success) saved else null
+                        if (success) checkpoints.value = listOf(checkpoint)
+                        success
+                    },
+                    onRestoreCheckpoint = {
+                        restoreAttempts += it
+                        val success = restoreAttempts.size > 1
+                        error.value = if (success) null else restoreError
+                        status.value = if (success) restored else null
+                        success
+                    },
+                )
+            }
+        }
+
+        val checkpointList = rule.onNodeWithText("Saved progress")
+        rule.onNodeWithText("Load progress").performScrollTo().performClick()
+        checkpointList.assertIsDisplayed()
+        rule.onNodeWithText("No saved progress yet.").assertIsDisplayed()
+        rule.onNodeWithText("Restore").assertDoesNotExist()
+        pressBack()
+        checkpointList.assertDoesNotExist()
+
+        rule.onNodeWithText("Save progress").performScrollTo().performClick()
+        rule.onNodeWithText("Name (optional)").performTextInput(checkpointName)
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText(saveError).assertIsDisplayed()
+        rule.onNodeWithText(saved).assertDoesNotExist()
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithText("Name (optional)").assertDoesNotExist()
+        rule.onNodeWithText(saved).assertExists()
+        rule.runOnIdle { assertEquals(listOf(checkpointName, checkpointName), saveAttempts) }
+
+        rule.onNodeWithText("Load progress").performScrollTo().performClick()
+        val checkpointRow = rule.onNodeWithText(checkpointName, substring = true)
+        checkpointRow.performScrollTo().performClick()
+        rule.onNodeWithText("Restore").performClick()
+        checkpointList.assertIsDisplayed()
+        checkpointRow.assertIsDisplayed()
+        rule.onNodeWithText(restoreError).assertIsDisplayed()
+        rule.onNodeWithText(restored).assertDoesNotExist()
+        checkpointRow.performClick()
+        rule.onNodeWithText("Restore").performClick()
+        checkpointList.assertDoesNotExist()
+        rule.onNodeWithText(restored).assertExists()
+        rule.runOnIdle { assertEquals(listOf(checkpoint, checkpoint), restoreAttempts) }
     }
 
     @Test
