@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -108,7 +109,7 @@ internal fun PatternEditor(
     onLeaveAfterCheckpoint: (() -> Unit)? = null,
     editorSession: EditorSaveSession? = null,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val usedIndices = remember(pattern) { pattern.usedColorIndices() }
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
@@ -198,7 +199,7 @@ internal fun PatternEditor(
         val error = try {
             writeCheckpoint(session.state.withSettings(quickSettings))
             if (leave) onLeaveAfterCheckpoint?.invoke()
-            else scope.launch { snackbarHost.showSnackbar(context.getString(R.string.checkpoint_saved)) }
+            else scope.launch { snackbarHost.showSnackbar(resources.getString(R.string.checkpoint_saved)) }
             return
         } catch (e: InvalidProgressException) {
             e
@@ -207,7 +208,7 @@ internal fun PatternEditor(
         } catch (e: SecurityException) {
             e
         }
-        val message = context.getString(R.string.checkpoint_error, error.message.orEmpty())
+        val message = resources.getString(R.string.checkpoint_error, error.message.orEmpty())
         if (session.saveFailure != null) session.checkpointFailure = message
         else scope.launch { snackbarHost.showSnackbar(message) }
     }

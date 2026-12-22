@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
             ThumbStitchTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     val context = LocalContext.current
+                    val resources = LocalResources.current
                     val patterns = remember(context) {
                         val loader = BuiltInPatterns(context.assets)
                         listOf(loader.loadHeart(), loader.loadSmallCow(), loader.loadLargeCow())
@@ -69,15 +71,15 @@ class MainActivity : ComponentActivity() {
                                 .getString("last_project_id", null)
                             selectedProjectId = repository.lastOpenedProjectId(oldSelection)
                             menuError = if (listing.errors.isNotEmpty()) {
-                                context.getString(R.string.project_menu_error, listing.errors.first().message.orEmpty())
+                                resources.getString(R.string.project_menu_error, listing.errors.first().message.orEmpty())
                             } else if (selectedProjectId != null && projects.none { it.projectId == selectedProjectId }) {
-                                context.getString(R.string.last_project_unavailable)
+                                resources.getString(R.string.last_project_unavailable)
                             } else if (projects.any { project ->
                                     project.projectId == selectedProjectId &&
                                         patterns.none { it.id == project.patternId && it.revision == project.patternRevision }
                                 }
                             ) {
-                                context.getString(R.string.project_pattern_unavailable)
+                                resources.getString(R.string.project_pattern_unavailable)
                             } else null
                         } catch (e: InvalidProgressException) {
                             menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
@@ -193,7 +195,7 @@ class MainActivity : ComponentActivity() {
                             onLeaveAfterCheckpoint = {
                                 savedProgress = null
                                 menuError = null
-                                menuStatus = context.getString(R.string.checkpoint_saved)
+                                menuStatus = resources.getString(R.string.checkpoint_saved)
                                 editorModel.active = null
                                 refreshProjects()
                             },
