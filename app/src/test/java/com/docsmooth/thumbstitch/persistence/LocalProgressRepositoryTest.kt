@@ -14,7 +14,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import kotlin.io.path.createTempDirectory
 
 class LocalProgressRepositoryTest {
     private val pattern = Pattern(
@@ -22,6 +28,42 @@ class LocalProgressRepositoryTest {
         listOf(PatternColor("1", "Red", 0), PatternColor("2", "Blue", 0)),
         listOf(PatternRow(intArrayOf(1, 2)), PatternRow(intArrayOf(0, 2))),
     )
+
+    @Test
+    fun commitWaitsForLockHeldByAnotherProcess() {
+        val directory = createTempDirectory().toFile()
+        val workers = Executors.newCachedThreadPool()
+        var holder: Process? = null
+        try {
+            val repo = LocalProgressRepository(directory)
+            val project = repo.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
+            val initial = repo.loadProject(project.projectId, pattern)
+            val helper = ProjectLockHolder::class.java
+            val classpath = File(requireNotNull(helper.protectionDomain?.codeSource).location.toURI()).path
+            val process = ProcessBuilder(
+                File(System.getProperty("java.home"), "bin/java").path,
+                "-cp", classpath,
+                helper.name, File(directory, ".project-lock").path,
+            ).redirectErrorStream(true).start()
+            holder = process
+            val ready = workers.submit<String> { process.inputStream.bufferedReader().use { it.readLine() } }
+            assertEquals("locked", ready.get(10, TimeUnit.SECONDS))
+
+            val entered = CountDownLatch(1)
+            val save = workers.submit<SavedProgress> {
+                entered.countDown()
+                repo.saveProject(project.projectId, initial.copy(selectedColorId = "2"))
+            }
+            assertTrue(entered.await(10, TimeUnit.SECONDS))
+            assertThrows(TimeoutException::class.java) { save.get(250, TimeUnit.MILLISECONDS) }
+            process.outputStream.close()
+            assertEquals("2", save.get(10, TimeUnit.SECONDS).selectedColorId)
+        } finally {
+            holder?.destroyForcibly()?.waitFor(10, TimeUnit.SECONDS)
+            workers.shutdownNow()
+            directory.deleteRecursively()
+        }
+    }
 
     @Test
     fun editorWritesRemainIsolatedBetweenProjectsOfTheSamePattern() {
@@ -177,10 +219,9 @@ class LocalProgressRepositoryTest {
             val project = repository.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
             val initial = repository.loadProject(project.projectId, pattern)
             val checkpoint = repository.createCheckpoint(project.projectId, null, initial)
-            val persisted = initial.copy(
+            val persisted = repository.saveProject(project.projectId, initial.copy(
                 progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1"),
-            )
-            repository.saveProject(project.projectId, persisted)
+            ))
             val unsaved = persisted.copy(
                 progress = persisted.progress.withStitch(CellPosition(0, 1), StitchConnection.BACKSLASH, "2"),
             )
@@ -210,20 +251,123 @@ class LocalProgressRepositoryTest {
             val project = repository.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
             val initial = repository.loadProject(project.projectId, pattern)
             val checkpoint = repository.createCheckpoint(project.projectId, null, initial)
-            val current = initial.copy(progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1"))
-            repository.saveProject(project.projectId, current)
+            val current = repository.saveProject(project.projectId,
+                initial.copy(progress = initial.progress.withStitch(CellPosition(0, 0), StitchConnection.SLASH, "1")),
+            )
             val workingFile = directory.listFiles()!!.single { it.name.startsWith("project-") && it.name.endsWith(".json") }
             val original = workingFile.readBytes()
-            File(workingFile.path + ".new").writeText("interrupted")
+            val failing = failDirectorySync(directory, 3) // Recovery checkpoint, backup, then journal.
 
-            assertThrows(UnvalidatedSaveException::class.java) {
-                repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern, current)
+            assertThrows(IOException::class.java) {
+                failing.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern, current)
             }
 
             assertTrue(original.contentEquals(workingFile.readBytes()))
             assertTrue(repository.loadProject(project.projectId, pattern).progress.cells.containsKey(CellPosition(0, 0)))
             assertEquals(1, repository.listCheckpoints(project.projectId).count { it.checkpointKind == CheckpointKind.RECOVERY })
             assertEquals(1, repository.listCheckpoints(project.projectId).count { it.checkpointKind == CheckpointKind.MANUAL })
+            val (restored, recovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern, current)
+            assertTrue(restored.progress.cells.isEmpty())
+            val (retried, retryRecovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern)
+            assertEquals(recovery, retryRecovery)
+            assertEquals(restored.saveSequence, retried.saveSequence)
+            assertEquals(1, repository.listCheckpoints(project.projectId).count { it.checkpointKind == CheckpointKind.RECOVERY })
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun failDirectorySync(directory: File, invocation: Int): LocalProgressRepository {
+        var syncs = 0
+        return LocalProgressRepository(directory, DurableProjectFiles(directory) {
+            if (++syncs == invocation) throw IOException("Injected directory sync failure")
+            DurableProjectFiles(it).sync()
+        })
+    }
+
+    @Test
+    fun restartDistinguishesFailureBeforeJournalInterruptedWriteAndCompletedRename() {
+        for (boundary in 1..3) {
+            val directory = createTempDirectory().toFile()
+            try {
+                val repo = LocalProgressRepository(directory)
+                val project = repo.createProject(pattern, "Project", SavedProgress(PatternProgress(pattern), "1"))
+                val initial = repo.openProject(project.projectId, pattern)
+                val update = initial.copy(selectedColorId = "2")
+                val checkpoint = repo.createCheckpoint(project.projectId, "Original", initial)
+                val checkpointFile = directory.listFiles()!!.single { it.name.contains(checkpoint.checkpointId) }
+                val checkpointBytes = checkpointFile.readBytes()
+
+                assertThrows(IOException::class.java) {
+                    failDirectorySync(directory, boundary).saveProject(project.projectId, update)
+                }
+                val restarted = LocalProgressRepository(directory)
+                assertEquals(project.projectId, restarted.lastOpenedProjectId())
+                val loaded = restarted.loadProject(project.projectId, pattern)
+                assertEquals(if (boundary == 3) "2" else "1", loaded.selectedColorId)
+                assertEquals(boundary == 2, loaded.metadata.recoveryWarning != null)
+                val retried = restarted.saveProject(project.projectId, update)
+                assertEquals("2", retried.selectedColorId)
+                assertEquals(1L, retried.saveSequence)
+                assertNull(restarted.loadProject(project.projectId, pattern).metadata.recoveryWarning)
+                assertTrue(checkpointBytes.contentEquals(checkpointFile.readBytes()))
+            } finally {
+                directory.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun staleEditorCannotOverwriteNewerWorkOrChangeContinueAfterSwitch() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val repo = LocalProgressRepository(directory)
+            val other = LocalProgressRepository(directory)
+            val empty = SavedProgress(PatternProgress(pattern), "1")
+            val first = repo.createProject(pattern, "First", empty)
+            val second = repo.createProject(pattern, "Second", empty)
+            val stale = repo.openProject(first.projectId, pattern)
+            val saved = other.saveProject(first.projectId, stale.copy(selectedColorId = "2"))
+            val current = other.openProject(second.projectId, pattern)
+            assertThrows(InvalidProgressException::class.java) { repo.saveProject(first.projectId, stale) }
+            assertThrows(InvalidProgressException::class.java) { repo.saveProject(first.projectId, current) }
+
+            val restarted = LocalProgressRepository(directory)
+            assertEquals(second.projectId, restarted.lastOpenedProjectId())
+            assertEquals(saved.saveSequence, restarted.loadProject(first.projectId, pattern).saveSequence)
+            assertEquals("2", restarted.loadProject(first.projectId, pattern).selectedColorId)
+            assertEquals("1", restarted.loadProject(second.projectId, pattern).selectedColorId)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun incompatibleNewestFileFallsBackWithoutOverwritingOriginalAndOtherProjectsStillList() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val repo = LocalProgressRepository(directory)
+            val empty = SavedProgress(PatternProgress(pattern), "1")
+            val project = repo.createProject(pattern, "Project", empty)
+            val other = repo.createProject(pattern, "Other", empty)
+            val initial = repo.loadProject(project.projectId, pattern)
+            repo.saveProject(project.projectId, initial.copy(selectedColorId = "2"))
+            val baseFile = directory.listFiles()!!.single { it.name.endsWith("${project.projectId}.json") }
+            val otherFile = directory.listFiles()!!.single { it.name.endsWith("${other.projectId}.json") }
+            val incompatible = baseFile.readText().replace("\"schemaVersion\":3", "\"schemaVersion\":400")
+            baseFile.writeText(incompatible)
+            otherFile.writeText("{broken")
+
+            val restarted = LocalProgressRepository(directory)
+            val listing = restarted.inspectProjects()
+            assertEquals(listOf(project.projectId), listing.projects.map { it.projectId })
+            assertEquals(1, listing.errors.size)
+            val recovered = restarted.loadProject(project.projectId, pattern)
+            assertEquals("1", recovered.selectedColorId)
+            assertTrue(recovered.metadata.recoveryWarning.orEmpty().contains("schemaVersion"))
+            assertThrows(UnvalidatedSaveException::class.java) { restarted.saveProject(project.projectId, recovered) }
+            assertEquals(incompatible, baseFile.readText())
+            assertEquals("{broken", otherFile.readText())
         } finally {
             directory.deleteRecursively()
         }
