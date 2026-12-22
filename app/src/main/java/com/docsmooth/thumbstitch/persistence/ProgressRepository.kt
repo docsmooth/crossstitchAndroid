@@ -49,17 +49,13 @@ data class CheckpointSummary(
     val checkpointKind: CheckpointKind?,
 )
 
-data class PendingWriteEvidence(
-    val projectId: String,
-    val patternId: String,
-    val patternRevision: Int,
-    val saveSequence: Long?,
-    val startedAtMillis: Long,
-)
-
 interface ProgressRepository {
     fun load(pattern: Pattern): SavedProgress?
     fun save(state: SavedProgress)
+    fun saveSnapshot(state: SavedProgress): SavedProgress {
+        save(state)
+        return state
+    }
     fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation)
 }
 
@@ -67,7 +63,7 @@ interface ProjectRepository {
     fun listProjects(): List<ProjectSummary>
     fun createProject(pattern: Pattern, displayName: String?, state: SavedProgress): ProjectSummary
     fun loadProject(projectId: String, pattern: Pattern): SavedProgress
-    fun saveProject(projectId: String, state: SavedProgress): ProjectSummary
+    fun saveProject(projectId: String, state: SavedProgress): SavedProgress
     fun deleteProject(projectId: String, pattern: Pattern)
     fun replaceUnvalidatedProject(
         projectId: String,
@@ -87,10 +83,9 @@ interface ProjectRepository {
         pattern: Pattern,
         currentState: SavedProgress? = null,
     ): Pair<SavedProgress, CheckpointSummary>
-    fun pendingWriteEvidence(projectId: String, pattern: Pattern): PendingWriteEvidence?
 }
 
-fun ProgressRepository.saveIfChanged(previous: SavedProgress, updated: SavedProgress) {
+fun ProgressRepository.saveIfChanged(previous: SavedProgress, updated: SavedProgress): SavedProgress {
     if (previous.progress !== updated.progress ||
         previous.selectedColorId != updated.selectedColorId ||
         previous.metadata != updated.metadata ||
@@ -100,8 +95,9 @@ fun ProgressRepository.saveIfChanged(previous: SavedProgress, updated: SavedProg
         previous.saveSequence != updated.saveSequence ||
         previous.checkpointKind != updated.checkpointKind
     ) {
-        save(updated)
+        return saveSnapshot(updated)
     }
+    return previous
 }
 
 open class InvalidProgressException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -114,4 +110,4 @@ class SaveReplacementConfirmation internal constructor(
 class UnvalidatedSaveException internal constructor(
     val confirmation: SaveReplacementConfirmation,
     cause: Throwable,
-) : InvalidProgressException("Existing save cannot be validated; explicit confirmation is required", cause)
+) : InvalidProgressException("Existing save cannot be validated; explicit confirmation is required: ${cause.message}", cause)

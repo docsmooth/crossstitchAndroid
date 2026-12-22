@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.persistence.CheckpointSummary
@@ -20,6 +22,7 @@ import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
 import com.docsmooth.thumbstitch.persistence.ProjectProgressRepository
 import com.docsmooth.thumbstitch.persistence.ProjectSummary
 import com.docsmooth.thumbstitch.persistence.SavedProgress
+import com.docsmooth.thumbstitch.ui.EditorSaveSession
 import com.docsmooth.thumbstitch.ui.LaunchScreen
 import com.docsmooth.thumbstitch.ui.PatternScreen
 import com.docsmooth.thumbstitch.ui.QuickSettingsState
@@ -27,9 +30,16 @@ import com.docsmooth.thumbstitch.ui.ThumbStitchTheme
 import com.docsmooth.thumbstitch.ui.withSettings
 import java.io.IOException
 
+internal data class OpenProjectSession(val project: ProjectSummary, val editor: EditorSaveSession)
+
+internal class ProjectEditorViewModel : ViewModel() {
+    var active by mutableStateOf<OpenProjectSession?>(null)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val editorModel = ViewModelProvider(this)[ProjectEditorViewModel::class.java]
         setContent {
             ThumbStitchTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -39,11 +49,9 @@ class MainActivity : ComponentActivity() {
                         listOf(loader.loadHeart(), loader.loadSmallCow(), loader.loadLargeCow())
                     }
                     val repository = remember(context) { LocalProgressRepository(context.filesDir) }
-                    val preferences = remember(context) { context.getSharedPreferences("project_menu", MODE_PRIVATE) }
                     var projects by remember { mutableStateOf<List<ProjectSummary>>(emptyList()) }
-                    var selectedProjectId by remember { mutableStateOf(preferences.getString("last_project_id", null)) }
+                    var selectedProjectId by remember { mutableStateOf<String?>(null) }
                     var savedProgress by remember { mutableStateOf<SavedProgress?>(null) }
-                    var showEditor by remember { mutableStateOf(false) }
                     var quickSettings by remember { mutableStateOf(QuickSettingsState()) }
                     var menuError by remember { mutableStateOf<String?>(null) }
                     var menuStatus by remember { mutableStateOf<String?>(null) }
@@ -55,16 +63,22 @@ class MainActivity : ComponentActivity() {
 
                     fun refreshProjects() {
                         try {
-                            projects = repository.listProjects()
-                            if (selectedProjectId != null && projects.none { it.projectId == selectedProjectId }) {
-                                menuError = context.getString(R.string.last_project_unavailable)
+                            val listing = repository.inspectProjects()
+                            projects = listing.projects
+                            val oldSelection = context.getSharedPreferences("project_menu", MODE_PRIVATE)
+                                .getString("last_project_id", null)
+                            selectedProjectId = repository.lastOpenedProjectId(oldSelection)
+                            menuError = if (listing.errors.isNotEmpty()) {
+                                context.getString(R.string.project_menu_error, listing.errors.first().message.orEmpty())
+                            } else if (selectedProjectId != null && projects.none { it.projectId == selectedProjectId }) {
+                                context.getString(R.string.last_project_unavailable)
                             } else if (projects.any { project ->
                                     project.projectId == selectedProjectId &&
                                         patterns.none { it.id == project.patternId && it.revision == project.patternRevision }
                                 }
                             ) {
-                                menuError = context.getString(R.string.project_pattern_unavailable)
-                            }
+                                context.getString(R.string.project_pattern_unavailable)
+                            } else null
                         } catch (e: InvalidProgressException) {
                             menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
                         } catch (e: IOException) {
@@ -84,15 +98,12 @@ class MainActivity : ComponentActivity() {
                             return false
                         }
                         try {
-                            val state = repository.loadProject(project.projectId, pattern)
-                            if (!preferences.edit().putString("last_project_id", project.projectId).commit()) {
-                                throw IOException(context.getString(R.string.last_project_save_error))
-                            }
+                            val state = repository.openProject(project.projectId, pattern)
                             savedProgress = state
                             selectedProjectId = project.projectId
                             menuError = null
                             menuStatus = null
-                            showEditor = true
+                            editorModel.active = OpenProjectSession(project, EditorSaveSession(state))
                             return true
                         } catch (e: InvalidProgressException) {
                             menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
@@ -119,10 +130,6 @@ class MainActivity : ComponentActivity() {
                             if (selectedProjectId == project.projectId) {
                                 selectedProjectId = null
                                 savedProgress = null
-                                if (!preferences.edit().remove("last_project_id").commit()) {
-                                    menuError = context.getString(R.string.project_deleted_selection_error)
-                                    return
-                                }
                             }
                             menuError = null
                             menuStatus = context.getString(
@@ -167,19 +174,32 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(repository) { refreshProjects() }
 
-                    if (showEditor && selectedPattern != null && selectedProject != null) {
-                        val projectRepository = remember(repository, selectedProject.projectId) {
-                            ProjectProgressRepository(repository, selectedProject.projectId)
+                    val activeEditor = editorModel.active
+                    if (activeEditor != null) {
+                        val projectId = activeEditor.project.projectId
+                        val projectRepository = remember(repository, projectId) {
+                            ProjectProgressRepository(repository, projectId)
                         }
                         PatternScreen(
-                            pattern = selectedPattern,
+                            pattern = activeEditor.editor.initialState.progress.pattern,
                             repository = projectRepository,
-                            initialState = savedProgress,
+                            initialState = activeEditor.editor.initialState,
+                            editorSession = activeEditor.editor,
                             quickSettingsState = quickSettings,
                             onQuickSettingsChange = { quickSettings = it },
+                            onSaveCheckpoint = { snapshot ->
+                                repository.createCheckpoint(projectId, null, snapshot)
+                            },
+                            onLeaveAfterCheckpoint = {
+                                savedProgress = null
+                                menuError = null
+                                menuStatus = context.getString(R.string.checkpoint_saved)
+                                editorModel.active = null
+                                refreshProjects()
+                            },
                             onBackToMain = {
                                 savedProgress = it
-                                showEditor = false
+                                editorModel.active = null
                                 refreshProjects()
                             },
                         )
@@ -202,7 +222,6 @@ class MainActivity : ComponentActivity() {
                                     val project = repository.createProject(pattern, name, initial)
                                     projects = projects + project
                                     openProject(project)
-                                    true
                                 } catch (e: InvalidProgressException) {
                                     menuError = context.getString(R.string.project_menu_error, e.message.orEmpty())
                                     false

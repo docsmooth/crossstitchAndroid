@@ -9,8 +9,10 @@ class ProjectProgressRepository(
     override fun load(pattern: Pattern): SavedProgress = projects.loadProject(projectId, pattern)
 
     override fun save(state: SavedProgress) {
-        projects.saveProject(projectId, state)
+        saveSnapshot(state)
     }
+
+    override fun saveSnapshot(state: SavedProgress): SavedProgress = projects.saveProject(projectId, state)
 
     override fun replaceUnvalidated(state: SavedProgress, confirmation: SaveReplacementConfirmation) {
         projects.replaceUnvalidatedProject(projectId, state, confirmation)

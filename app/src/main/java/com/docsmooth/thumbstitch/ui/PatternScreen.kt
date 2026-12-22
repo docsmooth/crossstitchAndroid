@@ -1,5 +1,6 @@
 package com.docsmooth.thumbstitch.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -25,6 +27,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,16 +52,18 @@ import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
 import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
 import com.docsmooth.thumbstitch.persistence.BuiltInPatterns
 import com.docsmooth.thumbstitch.persistence.LocalProgressRepository
+import com.docsmooth.thumbstitch.persistence.InvalidProgressException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.SavedProgress
+import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
 import com.docsmooth.thumbstitch.persistence.saveIfChanged
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
+import java.io.IOException
 
 @Composable
-fun PatternScreen(
+internal fun PatternScreen(
     modifier: Modifier = Modifier,
     pattern: Pattern? = null,
     repository: ProgressRepository? = null,
@@ -66,6 +71,9 @@ fun PatternScreen(
     onBackToMain: (SavedProgress) -> Unit = {},
     quickSettingsState: QuickSettingsState? = null,
     onQuickSettingsChange: ((QuickSettingsState) -> Unit)? = null,
+    onSaveCheckpoint: ((SavedProgress) -> Unit)? = null,
+    onLeaveAfterCheckpoint: (() -> Unit)? = null,
+    editorSession: EditorSaveSession? = null,
 ) {
     val context = LocalContext.current
     val activePattern = pattern ?: remember(context) { BuiltInPatterns(context.assets).loadSmallCow() }
@@ -81,6 +89,9 @@ fun PatternScreen(
         onBackToMain = onBackToMain,
         quickSettings = activeQuickSettings,
         onQuickSettingsChange = updateQuickSettings,
+        onSaveCheckpoint = onSaveCheckpoint,
+        onLeaveAfterCheckpoint = onLeaveAfterCheckpoint,
+        editorSession = editorSession,
     )
 }
 
@@ -93,7 +104,11 @@ internal fun PatternEditor(
     onBackToMain: (SavedProgress) -> Unit = {},
     quickSettings: QuickSettingsState = QuickSettingsState(),
     onQuickSettingsChange: (QuickSettingsState) -> Unit = {},
+    onSaveCheckpoint: ((SavedProgress) -> Unit)? = null,
+    onLeaveAfterCheckpoint: (() -> Unit)? = null,
+    editorSession: EditorSaveSession? = null,
 ) {
+    val context = LocalContext.current
     val usedIndices = remember(pattern) { pattern.usedColorIndices() }
     val colors = remember(pattern, usedIndices) {
         pattern.palette.filter { it.id.toInt() in usedIndices }
@@ -109,10 +124,10 @@ internal fun PatternEditor(
         } else {
             EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256)
         }
-    val restored = remember(pattern, repository, initialState) {
+    val restored = remember(pattern, repository, initialState, editorSession) {
         runCatching {
-            val saved = initialState ?: repository?.load(pattern)
-            ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id)
+            val saved = editorSession?.state ?: initialState ?: repository?.load(pattern)
+                ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id)
             saved to quickSettings.restoreFrom(saved)
         }
     }
@@ -121,12 +136,12 @@ internal fun PatternEditor(
         return
     }
     val (restoredState, restoredSettings) = restored.getOrThrow()
-    var state by remember(pattern, repository, initialState) { mutableStateOf(restoredState) }
-    LaunchedEffect(pattern, repository, initialState) {
+    val session = editorSession ?: remember(pattern, repository, initialState) { EditorSaveSession(restoredState) }
+    LaunchedEffect(session) {
         if (restoredSettings != quickSettings) onQuickSettingsChange(restoredSettings)
     }
-    val selectedColorId = state.selectedColorId
-    val progress = state.progress
+    val selectedColorId = session.state.selectedColorId
+    val progress = session.state.progress
     var showColors by remember(pattern) { mutableStateOf(false) }
     var showQuickSettings by remember(pattern) { mutableStateOf(false) }
     var removerMode by remember(pattern) { mutableStateOf(false) }
@@ -134,53 +149,71 @@ internal fun PatternEditor(
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)
-    val saveErrorMessage = stringResource(R.string.progress_save_error)
     val snackbarHost = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var savePending by remember(pattern, repository) { mutableStateOf(false) }
-
-    LaunchedEffect(repository, savePending) {
-        while (savePending && repository != null) {
-            delay(2_000)
-            try {
-                repository.save(state)
-                savePending = false
-            } catch (_: Exception) {
-                // Retry while the editor remains open.
-            }
+    fun trySave(write: () -> SavedProgress) {
+        try {
+            session.state = write()
+            session.saveFailure = null
+            session.checkpointFailure = null
+            if (session.leaveAfterSave) onBackToMain(session.state)
+            return
+        } catch (e: InvalidProgressException) {
+            session.saveFailure = e
+        } catch (e: IOException) {
+            session.saveFailure = e
+        } catch (e: SecurityException) {
+            session.saveFailure = e
         }
+        showQuickSettings = false
+        showColors = false
     }
 
     fun updateState(updated: SavedProgress, settings: QuickSettingsState = quickSettings) {
-        val previous = state
+        if (session.saveFailure != null) return
+        val previous = session.state
         val saved = updated.withSettings(settings)
-        state = saved
-        try {
-            repository?.saveIfChanged(previous, saved)
-            savePending = false
-        } catch (_: Exception) {
-            savePending = true
-            scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
-        }
-
+        session.state = saved
+        trySave { repository?.saveIfChanged(previous, saved) ?: saved }
     }
 
     fun leaveForMainScreen() {
-        val saved = state.withSettings(quickSettings)
-        try {
-            repository?.save(saved)
-            state = saved
-            onBackToMain(saved)
-        } catch (_: Exception) {
-            scope.launch { snackbarHost.showSnackbar(saveErrorMessage) }
-        }
+        if (session.saveFailure != null) return
+        session.leaveAfterSave = true
+        val previous = session.state
+        val updated = previous.withSettings(quickSettings)
+        session.state = updated
+        trySave { repository?.saveIfChanged(previous, updated) ?: updated }
     }
 
     fun updateQuickSettings(updated: QuickSettingsState) {
-        if (updated != quickSettings) {
+        if (session.saveFailure == null && updated != quickSettings) {
             onQuickSettingsChange(updated)
-            updateState(state, updated)
+            updateState(session.state, updated)
         }
+    }
+
+    fun saveCheckpoint(leave: Boolean = false) {
+        val writeCheckpoint = onSaveCheckpoint ?: return
+        val error = try {
+            writeCheckpoint(session.state.withSettings(quickSettings))
+            if (leave) onLeaveAfterCheckpoint?.invoke()
+            else scope.launch { snackbarHost.showSnackbar(context.getString(R.string.checkpoint_saved)) }
+            return
+        } catch (e: InvalidProgressException) {
+            e
+        } catch (e: IOException) {
+            e
+        } catch (e: SecurityException) {
+            e
+        }
+        val message = context.getString(R.string.checkpoint_error, error.message.orEmpty())
+        if (session.saveFailure != null) session.checkpointFailure = message
+        else scope.launch { snackbarHost.showSnackbar(message) }
+    }
+
+    BackHandler(enabled = initialState?.metadata?.projectId != null && !showColors && !showQuickSettings) {
+        leaveForMainScreen()
     }
 
     Scaffold(
@@ -231,7 +264,7 @@ internal fun PatternEditor(
                         quickSettings = quickSettings,
                         onQuickSettingsChange = ::updateQuickSettings,
                         splitScreenConfig = quickSettings.splitScreenConfig,
-                        sharedState = state,
+                        sharedState = session.state,
                         sharedRemoverMode = removerMode,
                         onSharedStateChange = { newState -> updateState(newState) },
                         onSharedRemoverModeChange = { newMode -> removerMode = newMode },
@@ -249,11 +282,11 @@ internal fun PatternEditor(
                         gridVisible = quickSettings.gridVisible,
                         onStrokeResult = { result ->
                             if (!removerMode && result is StrokeRecognitionResult.AcceptedLong) {
-                                val current = state
+                                val current = session.state
                                 val updated = current.progress.withLongStitch(result.start, result.end, current.selectedColorId)
                                 if (updated !== current.progress) updateState(current.copy(progress = updated))
                             } else if (!removerMode && result is StrokeRecognitionResult.Accepted) {
-                                val current = state
+                                val current = session.state
                                 val target = pattern.targetColorAt(result.position)
                                 if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
                                     scope.launch { snackbarHost.showSnackbar(wrongColorMessage) }
@@ -273,7 +306,7 @@ internal fun PatternEditor(
                             }
                         },
                         onRemovalResult = { result ->
-                            val current = state
+                            val current = session.state
                             val updated = current.progress.withoutRemovals(result)
                             if (updated !== current.progress) updateState(current.copy(progress = updated))
                         },
@@ -291,7 +324,7 @@ internal fun PatternEditor(
             removerMode = removerMode,
             emojiForColor = ::emojiForColor,
             onSelect = {
-                if (it != state.selectedColorId) updateState(state.copy(selectedColorId = it))
+                if (it != session.state.selectedColorId) updateState(session.state.copy(selectedColorId = it))
                 removerMode = false
                 showColors = false
             },
@@ -307,12 +340,69 @@ internal fun PatternEditor(
             state = quickSettings,
             onStateChange = ::updateQuickSettings,
             onAllSettings = { showQuickSettings = false },
+            onSaveCheckpoint = onSaveCheckpoint?.let {
+                {
+                    showQuickSettings = false
+                    saveCheckpoint()
+                }
+            },
             onBackToMain = {
                 showQuickSettings = false
                 leaveForMainScreen()
             },
             onDismiss = { showQuickSettings = false },
         )
+    }
+
+    val failedSave = session.saveFailure
+    if (failedSave != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.progress_save_failed_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.progress_save_error, failedSave.message.orEmpty()))
+                    if (failedSave is UnvalidatedSaveException) Text(stringResource(R.string.progress_replace_warning))
+                    session.checkpointFailure?.let { Text(it) }
+                    if (onLeaveAfterCheckpoint != null) {
+                        TextButton(onClick = { saveCheckpoint(leave = true) }) {
+                            Text(stringResource(R.string.progress_checkpoint_and_leave))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (failedSave is UnvalidatedSaveException && repository != null) {
+                        trySave {
+                            try {
+                                repository.replaceUnvalidated(session.state, failedSave.confirmation)
+                            } catch (e: IllegalArgumentException) {
+                                throw InvalidProgressException(e.message.orEmpty(), e)
+                            }
+                            repository.load(pattern) ?: throw InvalidProgressException("Replacement save is missing")
+                        }
+                    } else {
+                        trySave { repository?.saveSnapshot(session.state) ?: session.state }
+                    }
+                }) {
+                    Text(stringResource(
+                        if (failedSave is UnvalidatedSaveException) R.string.progress_confirm_replace else R.string.progress_retry,
+                    ))
+                }
+            },
+        )
+    } else {
+        session.recoveryWarning?.let { warning ->
+            AlertDialog(
+                onDismissRequest = { session.recoveryWarning = null },
+                title = { Text(stringResource(R.string.progress_recovery_title)) },
+                text = { Text(warning) },
+                confirmButton = {
+                    TextButton(onClick = { session.recoveryWarning = null }) { Text(stringResource(android.R.string.ok)) }
+                },
+            )
+        }
     }
 }
 
