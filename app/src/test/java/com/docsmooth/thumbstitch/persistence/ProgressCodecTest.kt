@@ -4,6 +4,7 @@ import com.docsmooth.thumbstitch.domain.CellPosition
 import com.docsmooth.thumbstitch.domain.AutosaveMilestone
 import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.GridIntersection
+import com.docsmooth.thumbstitch.domain.LongStitch
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
@@ -27,18 +28,52 @@ class ProgressCodecTest {
     )
 
     @Test
-    fun readsLegacySaveAndRoundTripsLongStitches() {
-        val legacy = """{"schemaVersion":1,"patternId":"test","patternRevision":2,"selectedColorId":"1","cells":[]}"""
-        val old = ProgressCodec.read(pattern, StringReader(legacy))
-        assertEquals(emptySet<Any>(), old.progress.longStitches)
+    fun legacyFixturesPreserveStitchesAndSelectionWithoutInventingMetadata() {
+        val position = CellPosition(0, 0)
+        val longStitch = LongStitch.between(GridIntersection(0, 0), GridIntersection(2, 1), "2")
+        val fixtures = mapOf<String, Set<LongStitch>>(
+            "v1-partial.json" to emptySet(),
+            "v2-partial.json" to emptySet(),
+            "v2-long-stitch.json" to setOf(longStitch),
+        )
+        for ((fixture, expectedLongStitches) in fixtures) {
+            val state = readFixture(fixture)
+            assertEquals(fixture, setOf(position), state.progress.cells.keys)
+            val cell = state.progress.cells.getValue(position)
+            assertEquals(fixture, "1", cell.colorId)
+            assertEquals(fixture, setOf(StitchConnection.SLASH), cell.connections)
+            assertEquals(fixture, expectedLongStitches, state.progress.longStitches)
+            assertEquals(fixture, "2", state.selectedColorId)
+            assertEquals(fixture, SaveMetadata(), state.metadata)
+            assertNull(fixture, state.acceptancePolicy)
+            assertNull(fixture, state.gameplayMode)
+            assertNull(fixture, state.settings)
+            assertNull(fixture, state.saveSequence)
+            assertNull(fixture, state.checkpointKind)
+        }
+    }
+
+    @Test
+    fun roundTripsPartialProgressAndLongStitches() {
+        val old = readFixture("v1-partial.json")
         val progress = old.progress.withLongStitch(GridIntersection(0, 0), GridIntersection(2, 1), "1")
         assertEquals(1, progress.longStitches.size)
         val output = StringWriter()
         ProgressCodec.write(old.copy(progress = progress), output)
         val restored = ProgressCodec.read(pattern, StringReader(output.toString()))
+        assertEquals(progress.cells.keys, restored.progress.cells.keys)
+        val position = CellPosition(0, 0)
+        val originalCell = progress.cells.getValue(position)
+        val restoredCell = restored.progress.cells.getValue(position)
+        assertEquals(originalCell.colorId, restoredCell.colorId)
+        assertEquals(originalCell.connections, restoredCell.connections)
         assertEquals(progress.longStitches, restored.progress.longStitches)
-        assertEquals("1", restored.selectedColorId)
+        assertEquals("2", restored.selectedColorId)
     }
+
+    private fun readFixture(name: String): SavedProgress =
+        requireNotNull(javaClass.getResourceAsStream("/progress/$name")) { "Missing fixture: $name" }
+            .bufferedReader().use { ProgressCodec.read(pattern, it) }
 
     @Test
     fun rejectsInvalidLongStitchesAndIncompleteVersionTwoSaves() {
@@ -146,7 +181,7 @@ class ProgressCodecTest {
     }
 
     @Test
-    fun v3RoundTripsProjectMetadataAndLegacyMetadataRemainsUnknown() {
+    fun v3RoundTripsProjectMetadata() {
         val metadata = SaveMetadata(
             projectId = "project-1",
             checkpointId = null,
@@ -167,14 +202,6 @@ class ProgressCodecTest {
         assertEquals(metadata, restored.metadata)
         assertEquals(StitchAcceptancePolicy.STRICT_ASSIST, restored.acceptancePolicy)
         assertEquals("SPLIT_SCREEN_EMOJI_KEY", restored.gameplayMode)
-
-        val v1 = ProgressCodec.read(
-            pattern,
-            StringReader("""{"schemaVersion":1,"patternId":"test","patternRevision":2,"selectedColorId":null,"cells":[]}"""),
-        )
-        assertEquals(SaveMetadata.UNKNOWN, v1.metadata)
-        assertNull(v1.acceptancePolicy)
-        assertNull(v1.gameplayMode)
     }
 
     @Test
