@@ -1059,6 +1059,35 @@ class PatternEditorTest {
     }
 
     @Test
+    fun hapticsLabelOpensDetailsWithoutTogglingTheMasterSwitch() {
+        val settings = mutableStateOf(QuickSettingsState())
+        rule.setContent {
+            QuickSettingsDrawer(
+                state = settings.value,
+                onStateChange = { settings.value = it },
+                onDismiss = {},
+            )
+        }
+
+        rule.onNodeWithContentDescription("Haptics").performScrollTo().performClick()
+        rule.onNodeWithText("Haptics settings").assertDoesNotExist()
+        rule.runOnIdle { assertFalse(settings.value.hapticsEnabled) }
+
+        rule.onNodeWithText("Haptics").performScrollTo().performClick()
+        rule.onNodeWithText("Haptics settings").assertIsDisplayed()
+        rule.runOnIdle { assertFalse(settings.value.hapticsEnabled) }
+        rule.onNodeWithContentDescription("Feedback per stitch").performScrollTo().performClick()
+        rule.onNodeWithContentDescription("Haptic feedback").performScrollTo().performClick()
+        rule.onNodeWithText("Back to settings").performScrollTo().performClick()
+        rule.onNodeWithText("Haptics").assertExists()
+        rule.runOnIdle {
+            assertTrue(settings.value.hapticsEnabled)
+            assertFalse(settings.value.hapticsPerStitch)
+            assertTrue(settings.value.hapticsPerRow)
+        }
+    }
+
+    @Test
     fun guideOpacitySettingIsHiddenInSplitScreenAndRetainedInFreeform() {
         val settings = mutableStateOf(QuickSettingsState(guideOpacity = 0.7f))
         rule.setContent {

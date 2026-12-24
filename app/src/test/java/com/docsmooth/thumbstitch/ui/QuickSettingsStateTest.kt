@@ -69,6 +69,8 @@ class QuickSettingsStateTest {
             removeOnePerStroke = false,
             perpAngleTolerance = 30f,
             hapticsEnabled = false,
+            hapticsPerStitch = false,
+            hapticsPerRow = false,
             soundEnabled = false,
             guideOpacity = 0.7f,
             gridVisible = false,
@@ -88,6 +90,24 @@ class QuickSettingsStateTest {
         assertEquals(AutosaveMilestone.COMPLETED_CORRECT_COLOR_ROW, restored.settings?.autosaveMilestone)
         assertEquals(settings.acceptancePolicy, restored.acceptancePolicy)
         assertEquals(settings.gameplayMode.name, restored.gameplayMode)
+    }
+
+    @Test
+    fun projectSaveWithoutDetailedHapticSettingsPreservesMasterAndUsesDefaults() {
+        val saved = SavedProgress(PatternProgress(pattern), "1", settings = ProjectSettings(
+            hapticsEnabled = false,
+            hapticsPerStitch = false,
+            hapticsPerRow = false,
+        ))
+        val output = StringWriter()
+        ProgressCodec.write(saved, output)
+        val oldJson = output.toString()
+            .replace("\"hapticsPerStitch\":false,", "")
+            .replace("\"hapticsPerRow\":false,", "")
+        val restored = QuickSettingsState().restoreFrom(ProgressCodec.read(pattern, StringReader(oldJson)))
+        assertFalse(restored.hapticsEnabled)
+        assertTrue(restored.hapticsPerStitch)
+        assertTrue(restored.hapticsPerRow)
     }
 
     @Test
