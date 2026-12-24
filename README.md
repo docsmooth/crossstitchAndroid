@@ -33,6 +33,15 @@ the updated test stack without a compatibility opt-out. The offline app does not
 currently use app widgets or local networking, so those Android 17 target changes
 do not require migration. Compose remains on the existing BOM.
 
+## Releases
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`, which checks the tag
+matches `versionName` in `app/build.gradle.kts`, runs the unit tests, and publishes a
+GitHub Release with `thumbstitch-vX.Y.Z.apk` attached. To release: bump
+`versionName`/`versionCode`, merge to `main`, then
+`git tag vX.Y.Z <main-commit> && git push origin vX.Y.Z`. The APK is currently
+debug-signed (installable, not Play-ready); a release keystore is future work (#145).
+
 The app is a single Kotlin/Compose module with `domain`, `input`, `rendering`,
 `persistence`, and `ui` packages under `com.docsmooth.thumbstitch`. The domain
 and recognition code must not depend on Android UI or Ink types. See

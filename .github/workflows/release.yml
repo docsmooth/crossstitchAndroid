@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify tag matches versionName
+        run: |
+          versionName=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          if [ "v${versionName}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match versionName ${versionName}" >&2
+            exit 1
+          fi
+      - name: Build and run unit tests
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "thumbstitch-${GITHUB_REF_NAME}.apk"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "thumbstitch-${GITHUB_REF_NAME}.apk" \
+            --title "ThumbStitch ${GITHUB_REF_NAME}" --generate-notes --verify-tag
