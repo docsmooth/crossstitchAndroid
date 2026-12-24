@@ -307,6 +307,7 @@ fun LaunchScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(stringResource(R.string.gameplay_mode_title))
+                    Text(stringResource(R.string.gameplay_mode_choice_hint))
                     Column(Modifier.selectableGroup()) {
                         listOf(
                             GameplayMode.SPLIT_SCREEN_EMOJI_KEY to R.string.gameplay_mode_option,

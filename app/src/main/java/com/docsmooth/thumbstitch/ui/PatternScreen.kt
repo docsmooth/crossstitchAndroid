@@ -57,6 +57,7 @@ import com.docsmooth.thumbstitch.persistence.InvalidProgressException
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.persistence.UnvalidatedSaveException
+import com.docsmooth.thumbstitch.persistence.recordedGameplayMode
 import com.docsmooth.thumbstitch.persistence.saveIfChanged
 import com.docsmooth.thumbstitch.rendering.FabricColor
 import com.docsmooth.thumbstitch.rendering.PatternGrid
@@ -119,16 +120,11 @@ internal fun PatternEditor(
     val gameplayEmojis = remember(pattern, usedIndices) {
         EmojiRandomizer.gameplayKey(pattern.id, usedIndices)
     }
-    fun emojiForColor(color: PatternColor): String =
-        if (quickSettings.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
-            gameplayEmojis.getValue(color.id.toInt())
-        } else {
-            EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256)
-        }
     val restored = remember(pattern, repository, initialState, editorSession) {
         runCatching {
             val saved = editorSession?.state ?: initialState ?: repository?.load(pattern)
                 ?: SavedProgress(PatternProgress(pattern), colors.firstOrNull()?.id)
+                    .withSettings(quickSettings)
             saved to quickSettings.restoreFrom(saved)
         }
     }
@@ -137,6 +133,18 @@ internal fun PatternEditor(
         return
     }
     val (restoredState, restoredSettings) = restored.getOrThrow()
+    val projectMode = restoredSettings.gameplayMode
+    val activeSettings = quickSettings.copy(gameplayMode = projectMode)
+    fun emojiForColor(color: PatternColor): String =
+        if (projectMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
+            gameplayEmojis.getValue(color.id.toInt())
+        } else {
+            EmojiRandomizer.getEmojiForColor(color.id.toInt(), patternSha256)
+        }
+    fun SavedProgress.withEditorSettings(settings: QuickSettingsState): SavedProgress =
+        if (restoredState.recordedGameplayMode == null) this
+        else withSettings(settings.copy(gameplayMode = projectMode))
+
     val session = editorSession ?: remember(pattern, repository, initialState) { EditorSaveSession(restoredState) }
     LaunchedEffect(session) {
         if (restoredSettings != quickSettings) onQuickSettingsChange(restoredSettings)
@@ -146,7 +154,7 @@ internal fun PatternEditor(
     var showColors by remember(pattern) { mutableStateOf(false) }
     var showQuickSettings by remember(pattern) { mutableStateOf(false) }
     var removerMode by remember(pattern) { mutableStateOf(false) }
-    val validationPolicy = StitchValidationPolicy(quickSettings.acceptancePolicy)
+    val validationPolicy = StitchValidationPolicy(activeSettings.acceptancePolicy)
     val selectedColor = colors.firstOrNull { it.id == selectedColorId }
     val fabricName = stringResource(R.string.fabric_color)
     val wrongColorMessage = stringResource(R.string.wrong_thread_color)
@@ -170,10 +178,10 @@ internal fun PatternEditor(
         showColors = false
     }
 
-    fun updateState(updated: SavedProgress, settings: QuickSettingsState = quickSettings) {
+    fun updateState(updated: SavedProgress, settings: QuickSettingsState = activeSettings) {
         if (session.saveFailure != null) return
         val previous = session.state
-        val saved = updated.withSettings(settings)
+        val saved = updated.withEditorSettings(settings)
         session.state = saved
         trySave { repository?.saveIfChanged(previous, saved) ?: saved }
     }
@@ -182,22 +190,23 @@ internal fun PatternEditor(
         if (session.saveFailure != null) return
         session.leaveAfterSave = true
         val previous = session.state
-        val updated = previous.withSettings(quickSettings)
+        val updated = previous.withEditorSettings(activeSettings)
         session.state = updated
         trySave { repository?.saveIfChanged(previous, updated) ?: updated }
     }
 
     fun updateQuickSettings(updated: QuickSettingsState) {
-        if (session.saveFailure == null && updated != quickSettings) {
-            onQuickSettingsChange(updated)
-            updateState(session.state, updated)
+        val settings = updated.copy(gameplayMode = projectMode)
+        if (session.saveFailure == null && settings != activeSettings) {
+            onQuickSettingsChange(settings)
+            updateState(session.state, settings)
         }
     }
 
     fun saveCheckpoint(leave: Boolean = false) {
         val writeCheckpoint = onSaveCheckpoint ?: return
         val error = try {
-            writeCheckpoint(session.state.withSettings(quickSettings))
+            writeCheckpoint(session.state.withEditorSettings(activeSettings))
             if (leave) onLeaveAfterCheckpoint?.invoke()
             else scope.launch { snackbarHost.showSnackbar(resources.getString(R.string.checkpoint_saved)) }
             return
@@ -253,8 +262,7 @@ internal fun PatternEditor(
                 }
             }
             
-            // Route between gameplay modes
-            when (quickSettings.gameplayMode) {
+            when (projectMode) {
                 GameplayMode.SPLIT_SCREEN_EMOJI_KEY -> {
                     SplitScreenPatternEditor(
                         pattern = pattern,
@@ -262,9 +270,9 @@ internal fun PatternEditor(
                         repository = repository,
                         initialState = initialState,
                         onBackToMain = onBackToMain,
-                        quickSettings = quickSettings,
+                        quickSettings = activeSettings,
                         onQuickSettingsChange = ::updateQuickSettings,
-                        splitScreenConfig = quickSettings.splitScreenConfig,
+                        splitScreenConfig = activeSettings.splitScreenConfig,
                         sharedState = session.state,
                         sharedRemoverMode = removerMode,
                         onSharedStateChange = { newState -> updateState(newState) },
@@ -276,11 +284,11 @@ internal fun PatternEditor(
                         progress = progress,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         previewColor = selectedColor?.let { Color(it.argb) } ?: FabricColor,
-                        recognizerConfig = quickSettings.recognizerConfig(),
+                        recognizerConfig = activeSettings.recognizerConfig(),
                         removerMode = removerMode,
-                        removerConfig = quickSettings.removerConfig(),
-                        guideOpacity = quickSettings.guideOpacity,
-                        gridVisible = quickSettings.gridVisible,
+                        removerConfig = activeSettings.removerConfig(),
+                        guideOpacity = activeSettings.guideOpacity,
+                        gridVisible = activeSettings.gridVisible,
                         onStrokeResult = { result ->
                             if (!removerMode && result is StrokeRecognitionResult.AcceptedLong) {
                                 val current = session.state
@@ -338,7 +346,8 @@ internal fun PatternEditor(
     }
     if (showQuickSettings) {
         QuickSettingsDrawer(
-            state = quickSettings,
+            state = activeSettings,
+            gameplayModeLocked = true,
             onStateChange = ::updateQuickSettings,
             onAllSettings = { showQuickSettings = false },
             onSaveCheckpoint = onSaveCheckpoint?.let {

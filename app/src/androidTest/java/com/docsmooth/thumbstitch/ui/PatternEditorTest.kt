@@ -520,6 +520,7 @@ class PatternEditorTest {
         rule.onNodeWithText("Other project").assertDoesNotExist()
         rule.onNodeWithText("New project").performScrollTo().performClick()
         rule.onNodeWithText("Project name").performTextInput("  New project name  ")
+        rule.onNodeWithText(context.getString(R.string.gameplay_mode_choice_hint)).assertExists()
         rule.onNodeWithText("Gameplay").performScrollTo().performClick()
         rule.onNodeWithText("Strict assist").performScrollTo().performClick()
         rule.onNodeWithText("Start project").performScrollTo().performClick()
@@ -827,11 +828,18 @@ class PatternEditorTest {
     }
 
     @Test
-    fun editorPersistsGameplayModeChangesAndRestoresThemAfterRecreation() {
+    fun editorLocksGameplayModeButPersistsAcceptanceChangesAcrossRecreation() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val pattern = BuiltInPatterns(context.assets).loadHeart()
         val directory = File(context.cacheDir, "mode-progress-test-${System.nanoTime()}").apply { mkdirs() }
         val repository = LocalProgressRepository(directory)
+        val projectSettings = QuickSettingsState(
+            gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
+            acceptancePolicy = StitchAcceptancePolicy.STRICT_ASSIST,
+        )
+        val initial = SavedProgress(PatternProgress(pattern), "1").withSettings(projectSettings)
+        val project = repository.createProject(pattern, "Gameplay project", initial)
+        val editorRepository = ProjectProgressRepository(repository, project.projectId)
         val settings = mutableStateOf(QuickSettingsState())
         val generation = mutableIntStateOf(0)
         try {
@@ -839,22 +847,30 @@ class PatternEditorTest {
                 key(generation.intValue) {
                     PatternEditor(
                         pattern,
-                        repository = repository,
+                        repository = editorRepository,
                         quickSettings = settings.value,
                         onQuickSettingsChange = { settings.value = it },
                     )
                 }
             }
             rule.onNodeWithContentDescription(context.getString(R.string.quick_settings_title)).performClick()
-            rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).performClick()
+            rule.onNodeWithText(
+                context.getString(R.string.gameplay_mode_locked, context.getString(R.string.gameplay_mode_option)),
+            ).assertExists()
+            rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).assertDoesNotExist()
+            rule.onNodeWithText(context.getString(R.string.freeform_policy)).performScrollTo().performClick()
+            rule.onNodeWithText(context.getString(R.string.freeform_policy)).assertIsSelected()
             rule.runOnIdle {
-                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, repository.load(pattern)?.settings?.gameplayMode)
+                val saved = editorRepository.load(pattern).settings
+                assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, saved?.gameplayMode)
+                assertEquals(StitchAcceptancePolicy.FREEFORM, saved?.acceptancePolicy)
                 settings.value = QuickSettingsState()
                 generation.intValue++
             }
             rule.onNodeWithContentDescription(context.getString(R.string.split_screen_divider)).assertExists()
             rule.runOnIdle {
                 assertEquals(GameplayMode.SPLIT_SCREEN_EMOJI_KEY, settings.value.gameplayMode)
+                assertEquals(StitchAcceptancePolicy.FREEFORM, settings.value.acceptancePolicy)
             }
         } finally {
             directory.deleteRecursively()
@@ -1077,27 +1093,29 @@ class PatternEditorTest {
     }
 
     @Test
-    fun switchingModesKeepsFreeformEmojiAndUsesGameplayKeyInThreadPicker() {
+    fun separateEditorsUseTheirProjectModeForThreadPickerDespiteSettingsChanges() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val pattern = BuiltInPatterns(context.assets).loadSmallCow()
         val settings = mutableStateOf(QuickSettingsState())
+        val generation = mutableIntStateOf(0)
         val freeformEmoji = EmojiRandomizer.getEmojiForColor(1, EmojiRandomizer.patternSeed(pattern.id))
         val key = EmojiRandomizer.gameplayKey(pattern.id, pattern.usedColorIndices())
         rule.setContent {
-            PatternEditor(pattern, quickSettings = settings.value)
+            key(generation.intValue) { PatternEditor(pattern, quickSettings = settings.value) }
         }
 
         rule.onNodeWithText("Thread: $freeformEmoji grass green").assertExists()
         rule.runOnIdle {
             settings.value = settings.value.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)
         }
+        rule.onNodeWithText("Thread: $freeformEmoji grass green").assertExists()
+        rule.runOnIdle { generation.intValue++ }
         rule.onNodeWithText("Thread: ${key.getValue(1)} grass green").performClick()
         rule.onNodeWithText("${key.getValue(1)} grass green").assertExists()
         rule.onNodeWithText("${key.getValue(2)} cow light").assertExists()
         rule.onNodeWithText("${key.getValue(2)} cow light").performClick()
         rule.runOnIdle { settings.value = settings.value.copy(gameplayMode = GameplayMode.FREEFORM) }
-        val cowEmoji = EmojiRandomizer.getEmojiForColor(2, EmojiRandomizer.patternSeed(pattern.id))
-        rule.onNodeWithText("Thread: $cowEmoji cow light").assertExists()
+        rule.onNodeWithText("Thread: ${key.getValue(2)} cow light").assertExists()
     }
 
     @Test

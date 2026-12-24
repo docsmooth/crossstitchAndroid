@@ -2,10 +2,13 @@ package com.docsmooth.thumbstitch.persistence
 
 import com.docsmooth.thumbstitch.domain.CellPosition
 import com.docsmooth.thumbstitch.domain.CheckpointKind
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternColor
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.PatternRow
+import com.docsmooth.thumbstitch.domain.ProjectSettings
+import com.docsmooth.thumbstitch.domain.StitchAcceptancePolicy
 import com.docsmooth.thumbstitch.domain.StitchConnection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +64,65 @@ class LocalProgressRepositoryTest {
         } finally {
             holder?.destroyForcibly()?.waitFor(10, TimeUnit.SECONDS)
             workers.shutdownNow()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun projectSaveRejectsModeChangesButKeepsIndependentDifficultyChanges() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val repository = LocalProgressRepository(directory)
+            val settings = ProjectSettings(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)
+            val initial = SavedProgress(PatternProgress(pattern), "1", settings = settings)
+            val project = repository.createProject(pattern, "Gameplay", initial)
+            val current = repository.loadProject(project.projectId, pattern)
+            val changedMode = current.copy(settings = settings.copy(gameplayMode = GameplayMode.FREEFORM))
+            assertThrows(InvalidProgressException::class.java) { repository.saveProject(project.projectId, changedMode) }
+            val difficulty = settings.copy(
+                acceptancePolicy = StitchAcceptancePolicy.STRICT_ASSIST,
+                cornerTolerance = 0.25f,
+            )
+            repository.saveProject(project.projectId, current.copy(settings = difficulty))
+            val reopened = LocalProgressRepository(directory).loadProject(project.projectId, pattern)
+            assertEquals(difficulty, reopened.settings)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoringHistoricalCheckpointRestoresDifficultyButNotModeAndCanBeRetried() {
+        val directory = createTempDirectory().toFile()
+        try {
+            val repository = LocalProgressRepository(directory)
+            val gameplay = ProjectSettings(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)
+            val initial = SavedProgress(PatternProgress(pattern), "1", settings = gameplay)
+            val project = repository.createProject(pattern, "Gameplay", initial)
+            val current = repository.loadProject(project.projectId, pattern)
+            val historicalSettings = ProjectSettings(
+                gameplayMode = GameplayMode.FREEFORM,
+                acceptancePolicy = StitchAcceptancePolicy.STRICT_ASSIST,
+            )
+            val cell = CellPosition(0, 0)
+            val checkpoint = repository.createCheckpoint(
+                project.projectId, "Old Freeform checkpoint",
+                current.copy(
+                    settings = historicalSettings,
+                    progress = current.progress.withStitch(cell, StitchConnection.SLASH, "1"),
+                ),
+            )
+            val source = directory.listFiles()!!.single { it.name.endsWith("${checkpoint.checkpointId}.json") }
+            val sourceBefore = source.readText()
+            val (restored, recovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern)
+            val (retried, retryRecovery) = repository.restoreCheckpoint(project.projectId, checkpoint.checkpointId, pattern)
+
+            assertEquals(historicalSettings.copy(gameplayMode = gameplay.gameplayMode), restored.settings)
+            assertEquals(setOf(StitchConnection.SLASH), restored.progress.cells[cell]?.connections)
+            assertEquals(restored.saveSequence, retried.saveSequence)
+            assertEquals(recovery.checkpointId, retryRecovery.checkpointId)
+            assertEquals(sourceBefore, source.readText())
+        } finally {
             directory.deleteRecursively()
         }
     }

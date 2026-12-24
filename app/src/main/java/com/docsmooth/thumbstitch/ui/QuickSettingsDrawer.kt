@@ -148,6 +148,7 @@ fun QuickSettingsDrawer(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onSaveCheckpoint: (() -> Unit)? = null,
+    gameplayModeLocked: Boolean = false,
 ) {
     var showAdvancedSettings by remember { mutableStateOf(false) }
 
@@ -174,6 +175,7 @@ fun QuickSettingsDrawer(
                     onAllSettings = onAllSettings,
                     onBackToMain = onBackToMain,
                     onSaveCheckpoint = onSaveCheckpoint,
+                    gameplayModeLocked = gameplayModeLocked,
                 )
             }
         }
@@ -188,6 +190,7 @@ private fun MainSettingsContent(
     onAllSettings: () -> Unit,
     onBackToMain: () -> Unit,
     onSaveCheckpoint: (() -> Unit)?,
+    gameplayModeLocked: Boolean,
 ) {
     Text(
         stringResource(R.string.quick_settings_title),
@@ -205,16 +208,24 @@ private fun MainSettingsContent(
         text = stringResource(R.string.gameplay_mode_title),
         modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
     )
-    GameplayModeOption(
-        label = stringResource(R.string.gameplay_mode_option),
-        selected = state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
-        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
-    )
-    GameplayModeOption(
-        label = stringResource(R.string.freeform_policy),
-        selected = state.gameplayMode == GameplayMode.FREEFORM,
-        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
-    )
+    if (gameplayModeLocked) {
+        val mode = when (state.gameplayMode) {
+            GameplayMode.SPLIT_SCREEN_EMOJI_KEY -> R.string.gameplay_mode_option
+            GameplayMode.FREEFORM -> R.string.freeform_policy
+        }
+        QuickSettingsBodyText(stringResource(R.string.gameplay_mode_locked, stringResource(mode)))
+    } else {
+        GameplayModeOption(
+            label = stringResource(R.string.gameplay_mode_option),
+            selected = state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
+            onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
+        )
+        GameplayModeOption(
+            label = stringResource(R.string.freeform_policy),
+            selected = state.gameplayMode == GameplayMode.FREEFORM,
+            onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
+        )
+    }
     
     if (state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
         SettingSlider(
