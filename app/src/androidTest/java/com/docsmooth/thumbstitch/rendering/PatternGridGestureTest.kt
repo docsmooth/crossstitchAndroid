@@ -1,10 +1,12 @@
 package com.docsmooth.thumbstitch.rendering
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.docsmooth.thumbstitch.domain.CellPosition
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchConnection
@@ -188,6 +191,87 @@ class PatternGridGestureTest {
                 ),
                 results,
             )
+        }
+    }
+
+    @Test
+    fun stitchesOuterLeftCellAfterPinchingAndPanningToEdge() {
+        val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val pattern = BuiltInPatterns(assets).loadHeart()
+        val progress = mutableStateOf(PatternProgress(pattern))
+        val results = mutableListOf<StrokeRecognitionResult>()
+        val gutterColor = Color.Black
+        rule.setContent {
+            PatternGrid(
+                progress = progress.value,
+                modifier = Modifier.size(300.dp).background(gutterColor).testTag("edge-board"),
+                guideOpacity = 0f,
+                gridVisible = false,
+                onStrokeResult = { result ->
+                    results += result
+                    if (result is StrokeRecognitionResult.Accepted) {
+                        progress.value = progress.value.withStitch(
+                            result.position, result.connection, pattern.palette.first().id,
+                        )
+                    }
+                },
+            )
+        }
+        val board = rule.onNodeWithTag("edge-board")
+        val size = board.fetchSemanticsNode().size
+        val width = size.width.toFloat()
+        val height = size.height.toFloat()
+        val padding = minOf(with(rule.density) { 48.dp.toPx() }, width / 4f, height / 4f)
+        val layout = fitBoard(width, height, pattern.width, pattern.height, padding)
+        val center = Offset(width / 2f, height / 2f)
+        val pinch = Offset(0f, height / 10f)
+        val zoom = 2f
+        val pan = Offset(width * 0.4f, 0f)
+
+        board.performTouchInput {
+            down(0, center - pinch)
+            down(1, center + pinch)
+            moveTo(0, center - pinch * zoom)
+            moveTo(1, center + pinch * zoom)
+            move()
+            // Pan beyond the left-edge limit so the board settles against its gutter.
+            moveTo(0, center + pan - pinch * zoom)
+            moveTo(1, center + pan + pinch * zoom)
+            move()
+            up(0)
+            up(1)
+        }
+        rule.runOnIdle {
+            assertEquals(listOf(StrokeRecognitionResult.Cancelled), results)
+            assertTrue(progress.value.cells.isEmpty())
+        }
+
+        val edge = CellPosition(pattern.height / 2, 0)
+        val cell = layout.cellSize * zoom
+        val start = Offset(padding, center.y + (layout.top + edge.row * layout.cellSize - center.y) * zoom)
+        val end = start + Offset(cell, cell)
+        assertTrue("Edge stitch must start inside the viewport", start.x > 0f && start.x < width)
+
+        // Verify the rendered fabric starts at the gutter, not just that the injected point is inset.
+        val pixels = board.captureToImage().toPixelMap()
+        val sampleY = (start.y + cell / 2f).toInt()
+        assertEquals(gutterColor.toArgb(), pixels[0, sampleY].toArgb())
+        assertEquals(gutterColor.toArgb(), pixels[start.x.toInt() - 1, sampleY].toArgb())
+        assertEquals(FabricColor.toArgb(), pixels[start.x.toInt() + 1, sampleY].toArgb())
+
+        board.performTouchInput {
+            down(0, start)
+            moveTo(0, end)
+            move()
+            up(0)
+        }
+        rule.runOnIdle {
+            assertEquals(
+                listOf(StrokeRecognitionResult.Cancelled, StrokeRecognitionResult.Accepted(edge, StitchConnection.BACKSLASH)),
+                results,
+            )
+            assertEquals(setOf(edge), progress.value.cells.keys)
+            assertEquals(setOf(StitchConnection.BACKSLASH), progress.value.cellAt(edge)?.connections)
         }
     }
 }
