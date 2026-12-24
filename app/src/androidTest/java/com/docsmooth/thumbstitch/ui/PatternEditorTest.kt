@@ -26,7 +26,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -854,9 +853,7 @@ class PatternEditorTest {
                 }
             }
             rule.onNodeWithContentDescription(context.getString(R.string.quick_settings_title)).performClick()
-            rule.onNodeWithText(
-                context.getString(R.string.gameplay_mode_locked, context.getString(R.string.gameplay_mode_option)),
-            ).assertExists()
+            rule.onNodeWithText(context.getString(R.string.gameplay_mode_title)).assertDoesNotExist()
             rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).assertDoesNotExist()
             rule.onNodeWithText(context.getString(R.string.freeform_policy)).performScrollTo().performClick()
             rule.onNodeWithText(context.getString(R.string.freeform_policy)).assertIsSelected()
@@ -1105,6 +1102,7 @@ class PatternEditorTest {
 
     @Test
     fun guideOpacitySettingIsHiddenInSplitScreenAndRetainedInFreeform() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         val settings = mutableStateOf(QuickSettingsState(guideOpacity = 0.7f))
         rule.setContent {
             QuickSettingsDrawer(
@@ -1115,9 +1113,11 @@ class PatternEditorTest {
         }
 
         rule.onNodeWithText("Guide opacity: 70%").assertExists()
-        rule.onNodeWithText("Gameplay").performClick()
+        rule.onNodeWithText(context.getString(R.string.gameplay_mode_title)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(R.string.gameplay_mode_option)).assertDoesNotExist()
+        rule.runOnIdle { settings.value = settings.value.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY) }
         rule.onNodeWithText("Guide opacity:", substring = true).assertDoesNotExist()
-        rule.onAllNodesWithText("Freeform")[0].performClick()
+        rule.runOnIdle { settings.value = settings.value.copy(gameplayMode = GameplayMode.FREEFORM) }
         rule.onNodeWithText("Guide opacity: 70%").assertExists()
     }
 

@@ -26,7 +26,6 @@
     <string name="gameplay_mode_title">Gameplay Mode</string>
     <string name="gameplay_mode_option">Gameplay</string>
     <string name="gameplay_mode_choice_hint">This mode is locked once the project starts.</string>
-    <string name="gameplay_mode_locked">%1$s (locked for this project)</string>
     <string name="quick_settings_audio_title">Feedback</string>
     <string name="haptics_setting">Haptics</string>
     <string name="haptics_settings_title">Haptics settings</string>

@@ -335,7 +335,6 @@ internal fun PatternEditor(
     if (showQuickSettings) {
         QuickSettingsDrawer(
             state = activeSettings,
-            gameplayModeLocked = true,
             onStateChange = ::updateQuickSettings,
             onAllSettings = { showQuickSettings = false },
             onSaveCheckpoint = onSaveCheckpoint?.let {

@@ -380,9 +380,10 @@ The hub offers Continue and a built-in pattern chooser. Choosing a pattern
 shows its projects and a new-project action; creating a project requires a
 name and lets the user choose gameplay mode and stitch acceptance. Other rules
 initially use the current Quick Settings. Gameplay or Freeform mode is fixed
-for the life of that project, including after completion. The editor's Quick
-Settings shows the locked mode but still lets the user change stitch acceptance
-and difficulty. Freeform stitch acceptance does not show the Freeform board.
+for the life of that project, including after completion. The mode choice
+appears only when starting a project, not in Quick Settings. Stitch acceptance
+and difficulty remain editable in Quick Settings. Freeform stitch acceptance
+does not show the Freeform board.
 Playing in a different mode requires a separate project; existing projects for
 the same pattern stay independent. The main menu saves a dated checkpoint with an
 optional name for the selected project, lists its checkpoints, and confirms
