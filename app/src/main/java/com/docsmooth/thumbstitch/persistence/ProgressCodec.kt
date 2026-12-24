@@ -91,6 +91,12 @@ object ProgressCodec {
         json.name("removeOnePerStroke").value(settings.removeOnePerStroke)
         json.name("perpAngleTolerance").value(settings.perpAngleTolerance.toDouble())
         json.name("hapticsEnabled").value(settings.hapticsEnabled)
+        if (settings.hapticsPerStitch != ProjectSettings.DEFAULT_HAPTICS_PER_STITCH) {
+            json.name("hapticsPerStitch").value(settings.hapticsPerStitch)
+        }
+        if (settings.hapticsPerRow != ProjectSettings.DEFAULT_HAPTICS_PER_ROW) {
+            json.name("hapticsPerRow").value(settings.hapticsPerRow)
+        }
         json.name("soundEnabled").value(settings.soundEnabled)
         json.name("guideOpacity").value(settings.guideOpacity.toDouble())
         json.name("gridVisible").value(settings.gridVisible)
@@ -253,6 +259,8 @@ object ProgressCodec {
         var removeOnePerStroke: Boolean? = null
         var perpAngleTolerance: Float? = null
         var hapticsEnabled: Boolean? = null
+        var hapticsPerStitch = ProjectSettings.DEFAULT_HAPTICS_PER_STITCH
+        var hapticsPerRow = ProjectSettings.DEFAULT_HAPTICS_PER_ROW
         var soundEnabled: Boolean? = null
         var guideOpacity: Float? = null
         var gridVisible: Boolean? = null
@@ -294,6 +302,8 @@ object ProgressCodec {
                 "removeOnePerStroke" -> removeOnePerStroke = json.boolean()
                 "perpAngleTolerance" -> perpAngleTolerance = json.float()
                 "hapticsEnabled" -> hapticsEnabled = json.boolean()
+                "hapticsPerStitch" -> hapticsPerStitch = json.boolean()
+                "hapticsPerRow" -> hapticsPerRow = json.boolean()
                 "soundEnabled" -> soundEnabled = json.boolean()
                 "guideOpacity" -> guideOpacity = json.float()
                 "gridVisible" -> gridVisible = json.boolean()
@@ -318,6 +328,8 @@ object ProgressCodec {
             guideOpacity ?: invalid("Missing guideOpacity"),
             gridVisible ?: invalid("Missing gridVisible"),
             splitScreenPatternHeight ?: invalid("Missing splitScreenPatternHeight"),
+            hapticsPerStitch = hapticsPerStitch,
+            hapticsPerRow = hapticsPerRow,
         )
     }
 

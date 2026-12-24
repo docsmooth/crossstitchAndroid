@@ -27,6 +27,10 @@
     <string name="gameplay_mode_option">Gameplay</string>
     <string name="quick_settings_audio_title">Feedback</string>
     <string name="haptics_setting">Haptics</string>
+    <string name="haptics_settings_title">Haptics settings</string>
+    <string name="haptics_enabled_setting">Haptic feedback</string>
+    <string name="haptics_per_stitch_setting">Feedback per stitch</string>
+    <string name="haptics_per_row_setting">Feedback per row</string>
     <string name="sound_setting">Sound</string>
     <string name="guide_opacity_setting">Guide opacity</string>
     <string name="grid_visibility_setting">Show grid</string>

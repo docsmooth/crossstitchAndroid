@@ -33,7 +33,14 @@ data class ProjectSettings(
     val guideOpacity: Float = 0.22f,
     val gridVisible: Boolean = true,
     val splitScreenPatternHeight: Float = 0.40f,
+    val hapticsPerStitch: Boolean = DEFAULT_HAPTICS_PER_STITCH,
+    val hapticsPerRow: Boolean = DEFAULT_HAPTICS_PER_ROW,
 ) {
+    companion object {
+        const val DEFAULT_HAPTICS_PER_STITCH = true
+        const val DEFAULT_HAPTICS_PER_ROW = true
+    }
+
     init {
         require(cornerTolerance in 0f..1f)
         require(minimumTraversal in 0f..1f)

@@ -37,7 +37,7 @@ import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.docsmooth.thumbstitch.domain.PatternProgress
 import com.docsmooth.thumbstitch.domain.StitchValidationPolicy
-import com.docsmooth.thumbstitch.domain.StrokeRecognitionResult
+import com.docsmooth.thumbstitch.domain.applyStitchStroke
 import com.docsmooth.thumbstitch.persistence.ProgressRepository
 import com.docsmooth.thumbstitch.persistence.SavedProgress
 import com.docsmooth.thumbstitch.persistence.saveIfChanged
@@ -106,6 +106,7 @@ fun SplitScreenPatternEditor(
     val validationPolicy = androidx.compose.runtime.remember(quickSettings) {
         StitchValidationPolicy(quickSettings.acceptancePolicy)
     }
+    val stitchHaptics = rememberStitchHaptics()
     
     val scope = rememberCoroutineScope()
     var savePending by remember(pattern, repository) { mutableStateOf(false) }
@@ -211,27 +212,12 @@ fun SplitScreenPatternEditor(
             gridVisible = quickSettings.gridVisible,
             readOnlyMode = false,  // Canvas is interactive
             onStrokeResult = { result ->
-                if (!removerMode && result is StrokeRecognitionResult.AcceptedLong) {
+                if (!removerMode) {
                     val current = state
-                    val updated = current.progress.withLongStitch(result.start, result.end, current.selectedColorId)
-                    if (updated !== current.progress) updateState(current.copy(progress = updated))
-                } else if (!removerMode && result is StrokeRecognitionResult.Accepted) {
-                    val current = state
-                    val target = pattern.targetColorAt(result.position)
-                    if (!validationPolicy.isColorAccepted(current.selectedColorId, target?.id)) {
-                        // Wrong color - ignore
-                    } else {
-                        val updated = current.progress.withStitchOrEmptyAdjacent(
-                            result.position,
-                            result.connection,
-                            current.selectedColorId,
-                        ) { adjacentPos ->
-                            validationPolicy.isColorAccepted(
-                                current.selectedColorId,
-                                pattern.targetColorAt(adjacentPos)?.id,
-                            )
-                        }
-                        if (updated !== current.progress) updateState(current.copy(progress = updated))
+                    val outcome = current.progress.applyStitchStroke(result, current.selectedColorId, validationPolicy)
+                    stitchHaptics.play(outcome.feedback, quickSettings)
+                    if (outcome.progress !== current.progress) {
+                        updateState(current.copy(progress = outcome.progress))
                     }
                 }
             },
