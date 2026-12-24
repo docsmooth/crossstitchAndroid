@@ -347,9 +347,9 @@ previously selected guide opacity.
 
 The gameplay gear opens a reusable Quick settings bottom sheet. It exposes
 haptics, sound, grid visibility, and (in freeform mode) guide opacity, plus an All settings
-action for less-frequent preferences. Quick settings are held by the screen
-as UI state and passed into the board renderer; haptics and sound remain
-available settings until their runtime effects are implemented.
+action for less-frequent preferences. Tap the Haptics label to open its detail
+page without changing the master switch. The Sound switch is still a saved
+preference without playback; sound details and volume are tracked in #139.
 The split-screen emoji-key mode is labeled “Gameplay” and appears before
 “Freeform” in its mode chooser. Quick Settings uses a centered purple 42 sp
 title, 36 sp bold section headings, and 34 sp control labels. Radio and
@@ -429,14 +429,30 @@ Current constraints:
 
 Feedback should communicate state without becoming annoying.
 
-Proposed MVP signals:
+Both gameplay modes use the same stitch outcomes for haptics (#141). A
+correct diagonal leg gives a light tick; a correct completed X gives a stronger
+tick. A rejected stitch attempt or wrong color gives a distinct bump, including
+wrong colors that Freeform keeps on the board. Duplicate connections, cancelled
+gestures, removals, and loading or restoring progress are silent. Correct
+non-diagonal and long stitches do not count toward X or row feedback.
 
-- accepted half-stitch: light tick
-- completed X: slightly stronger tick
-- rejected gesture/wrong color: short distinct bump
-- visual rejection: transient fade/red highlight, not an intrusive dialog
+A row cue is a two-pulse buzz when the last correct X for the active color in
+that pattern row is stitched. Empty targets and other colors do not count;
+repairing a row after removal can complete it again. If enabled, this cue
+replaces the X tick on the finishing stroke. With row feedback off, the finishing
+stroke uses the ordinary X tick if per-stitch feedback is on.
 
-Haptics should be user-disableable and centralized behind an interface so unit/domain code does not depend on Android vibration APIs.
+The master switch mutes all cues without resetting the independent per-stitch
+(including rejections) and per-row toggles. Older project settings default both
+toggles to on and retain the saved master switch. Android playback honors the
+system touch-feedback preference and keeps waveform duration, pattern and
+amplitude tunable in `StitchHaptics.kt`; the domain does not depend on vibration
+APIs. Verify the physical feel on a phone before final tuning.
+
+The separate visual rejection effect remains in #20. The asset brief in #39
+specifies positive and negative variants for leg, X and row cues. Playback is
+tracked in #140; a negative row cue is reserved for an explicit failure outcome,
+not an unfinished row.
 
 ## 12. Persistence
 

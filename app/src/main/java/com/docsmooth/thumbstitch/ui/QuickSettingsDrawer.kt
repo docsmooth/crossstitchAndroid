@@ -1,6 +1,8 @@
 package com.docsmooth.thumbstitch.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -56,6 +60,8 @@ data class QuickSettingsState(
     val gridVisible: Boolean = true,
     val gameplayMode: GameplayMode = GameplayMode.FREEFORM,
     val splitScreenConfig: SplitScreenConfig = SplitScreenConfig(),
+    val hapticsPerStitch: Boolean = ProjectSettings.DEFAULT_HAPTICS_PER_STITCH,
+    val hapticsPerRow: Boolean = ProjectSettings.DEFAULT_HAPTICS_PER_ROW,
 ) {
     fun recognizerConfig(): StitchRecognizerConfig {
         val strictAssist = acceptancePolicy == StitchAcceptancePolicy.STRICT_ASSIST
@@ -94,6 +100,8 @@ internal fun QuickSettingsState.toProjectSettings(previous: ProjectSettings? = n
         removeOnePerStroke = removeOnePerStroke,
         perpAngleTolerance = perpAngleTolerance,
         hapticsEnabled = hapticsEnabled,
+        hapticsPerStitch = hapticsPerStitch,
+        hapticsPerRow = hapticsPerRow,
         soundEnabled = soundEnabled,
         guideOpacity = guideOpacity,
         gridVisible = gridVisible,
@@ -115,6 +123,8 @@ internal fun QuickSettingsState.restoreFrom(state: SavedProgress): QuickSettings
             removeOnePerStroke = settings.removeOnePerStroke,
             perpAngleTolerance = settings.perpAngleTolerance,
             hapticsEnabled = settings.hapticsEnabled,
+            hapticsPerStitch = settings.hapticsPerStitch,
+            hapticsPerRow = settings.hapticsPerRow,
             soundEnabled = settings.soundEnabled,
             guideOpacity = settings.guideOpacity,
             gridVisible = settings.gridVisible,
@@ -138,6 +148,8 @@ internal fun SavedProgress.withSettings(settings: QuickSettingsState): SavedProg
         gameplayMode = settings.gameplayMode.name,
     )
 
+private enum class SettingsPage { MAIN, ADVANCED, HAPTICS }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickSettingsDrawer(
@@ -150,28 +162,40 @@ fun QuickSettingsDrawer(
     onSaveCheckpoint: (() -> Unit)? = null,
     gameplayModeLocked: Boolean = false,
 ) {
-    var showAdvancedSettings by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf(SettingsPage.MAIN) }
+    val mainScroll = rememberScrollState()
+    val advancedScroll = rememberScrollState()
+    val hapticsScroll = rememberScrollState()
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 320.dp)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(when (page) {
+                    SettingsPage.MAIN -> mainScroll
+                    SettingsPage.ADVANCED -> advancedScroll
+                    SettingsPage.HAPTICS -> hapticsScroll
+                })
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (showAdvancedSettings) {
-                AdvancedSettingsContent(
+            when (page) {
+                SettingsPage.ADVANCED -> AdvancedSettingsContent(
                     state = state,
                     onStateChange = onStateChange,
-                    onBack = { showAdvancedSettings = false },
+                    onBack = { page = SettingsPage.MAIN },
                 )
-            } else {
-                MainSettingsContent(
+                SettingsPage.HAPTICS -> HapticsSettingsContent(
                     state = state,
                     onStateChange = onStateChange,
-                    onAdvancedSettings = { showAdvancedSettings = true },
+                    onBack = { page = SettingsPage.MAIN },
+                )
+                SettingsPage.MAIN -> MainSettingsContent(
+                    state = state,
+                    onStateChange = onStateChange,
+                    onAdvancedSettings = { page = SettingsPage.ADVANCED },
+                    onHapticsSettings = { page = SettingsPage.HAPTICS },
                     onAllSettings = onAllSettings,
                     onBackToMain = onBackToMain,
                     onSaveCheckpoint = onSaveCheckpoint,
@@ -187,6 +211,7 @@ private fun MainSettingsContent(
     state: QuickSettingsState,
     onStateChange: (QuickSettingsState) -> Unit,
     onAdvancedSettings: () -> Unit,
+    onHapticsSettings: () -> Unit,
     onAllSettings: () -> Unit,
     onBackToMain: () -> Unit,
     onSaveCheckpoint: (() -> Unit)?,
@@ -295,6 +320,7 @@ private fun MainSettingsContent(
         label = stringResource(R.string.haptics_setting),
         checked = state.hapticsEnabled,
         onCheckedChange = { onStateChange(state.copy(hapticsEnabled = it)) },
+        onLabelClick = onHapticsSettings,
     )
     QuickSettingSwitch(
         label = stringResource(R.string.sound_setting),
@@ -328,6 +354,36 @@ private fun MainSettingsContent(
     }
     TextButton(onClick = onBackToMain) {
         QuickSettingsBodyText(stringResource(R.string.back_to_main_screen))
+    }
+}
+
+@Composable
+private fun HapticsSettingsContent(
+    state: QuickSettingsState,
+    onStateChange: (QuickSettingsState) -> Unit,
+    onBack: () -> Unit,
+) {
+    QuickSettingsSectionHeading(
+        text = stringResource(R.string.haptics_settings_title),
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+    QuickSettingSwitch(
+        label = stringResource(R.string.haptics_enabled_setting),
+        checked = state.hapticsEnabled,
+        onCheckedChange = { onStateChange(state.copy(hapticsEnabled = it)) },
+    )
+    QuickSettingSwitch(
+        label = stringResource(R.string.haptics_per_stitch_setting),
+        checked = state.hapticsPerStitch,
+        onCheckedChange = { onStateChange(state.copy(hapticsPerStitch = it)) },
+    )
+    QuickSettingSwitch(
+        label = stringResource(R.string.haptics_per_row_setting),
+        checked = state.hapticsPerRow,
+        onCheckedChange = { onStateChange(state.copy(hapticsPerRow = it)) },
+    )
+    TextButton(onClick = onBack) {
+        QuickSettingsBodyText(stringResource(R.string.back_to_settings))
     }
 }
 
@@ -416,14 +472,33 @@ private fun QuickSettingsBodyText(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun QuickSettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun QuickSettingSwitch(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    onLabelClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        QuickSettingsBodyText(label, Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        if (onLabelClick == null) {
+            QuickSettingsBodyText(label, Modifier.weight(1f))
+        } else {
+            Box(
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClick = onLabelClick),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                QuickSettingsBodyText(label)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
     }
 }
 
