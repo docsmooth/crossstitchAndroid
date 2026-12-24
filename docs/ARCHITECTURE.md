@@ -378,9 +378,14 @@ save/load actions.
 
 The hub offers Continue and a built-in pattern chooser. Choosing a pattern
 shows its projects and a new-project action; creating a project requires a
-name and lets the user choose gameplay mode and acceptance policy. Other rules
-initially use the current Quick Settings. Existing projects for the same
-pattern stay independent. The main menu saves a dated checkpoint with an
+name and lets the user choose gameplay mode and stitch acceptance. Other rules
+initially use the current Quick Settings. Gameplay or Freeform mode is fixed
+for the life of that project, including after completion. The mode choice
+appears only when starting a project, not in Quick Settings. Stitch acceptance
+and difficulty remain editable in Quick Settings. Freeform stitch acceptance
+does not show the Freeform board.
+Playing in a different mode requires a separate project; existing projects for
+the same pattern stay independent. The main menu saves a dated checkpoint with an
 optional name for the selected project, lists its checkpoints, and confirms
 before restoring. Autosave updates the working project rather than creating
 dated snapshots. Restoration first creates a separate recovery checkpoint.
@@ -534,11 +539,15 @@ checkpoint, load/save a working project, and restore a checkpoint. Restoring
 first checkpoints the supplied in-memory working state, if present, or the
 persisted state otherwise. If the in-memory and persisted content differ, it
 preserves both as recovery checkpoints before replacing the working file. It
-does not modify the source checkpoint. A restore failure can leave recovery
-checkpoints and may have reached disk; the user is told to check recovery
-points. The editor returns to the menu after a successful working save or,
-if that save fails, after the user successfully saves a separate checkpoint
-and explicitly chooses to leave.
+does not modify the source checkpoint. Restore applies the checkpoint's
+stitches and other saved settings without changing the working project's
+gameplay mode, even if an older checkpoint recorded a different mode. A
+project with unknown mode metadata does not acquire a mode by restoring a
+checkpoint that recorded one; that restore is rejected. A restore failure can
+leave recovery checkpoints and may have reached disk; the user is told to
+check recovery points. The editor returns to the menu after a successful
+working save or, if that save fails, after the user successfully saves a
+separate checkpoint and explicitly chooses to leave.
 App-private project/checkpoint files are not backups against uninstall or device
 loss; export/import remains separate.
 

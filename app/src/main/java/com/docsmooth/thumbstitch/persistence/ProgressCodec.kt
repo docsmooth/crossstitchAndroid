@@ -40,7 +40,7 @@ object ProgressCodec {
         else json.name("recoveryWarning").value(state.metadata.recoveryWarning)
         json.name("selectedColorId").value(state.selectedColorId)
         json.name("acceptancePolicy").value(state.settings?.acceptancePolicy?.name ?: state.acceptancePolicy?.name)
-        json.name("gameplayMode").value(state.settings?.gameplayMode?.name ?: state.gameplayMode)
+        json.name("gameplayMode").value(state.recordedGameplayMode)
         if (state.settings == null) json.name("settings").nullValue()
         else writeSettings(json, state.settings)
         if (state.saveSequence == null) json.name("saveSequence").nullValue()

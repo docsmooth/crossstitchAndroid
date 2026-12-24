@@ -226,21 +226,6 @@ private fun MainSettingsContent(
         textAlign = TextAlign.Center,
     )
     
-    QuickSettingsSectionHeading(
-        text = stringResource(R.string.gameplay_mode_title),
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-    )
-    GameplayModeOption(
-        label = stringResource(R.string.gameplay_mode_option),
-        selected = state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY,
-        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.SPLIT_SCREEN_EMOJI_KEY)) },
-    )
-    GameplayModeOption(
-        label = stringResource(R.string.freeform_policy),
-        selected = state.gameplayMode == GameplayMode.FREEFORM,
-        onClick = { onStateChange(state.copy(gameplayMode = GameplayMode.FREEFORM)) },
-    )
-    
     if (state.gameplayMode == GameplayMode.SPLIT_SCREEN_EMOJI_KEY) {
         SettingSlider(
             label = "Pattern Preview Height",
@@ -502,21 +487,6 @@ private fun SettingSlider(
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         QuickSettingsBodyText(stringResource(R.string.setting_value, label, displayValue))
         Slider(value = value, onValueChange = onValueChange, valueRange = range)
-    }
-}
-
-@Composable
-private fun GameplayModeOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 24.dp)
-            .heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        QuickSettingsBodyText(label, Modifier.weight(1f))
     }
 }
 

@@ -30,6 +30,9 @@ data class SavedProgress(
     val checkpointKind: CheckpointKind? = null,
 )
 
+internal val SavedProgress.recordedGameplayMode: String?
+    get() = settings?.gameplayMode?.name ?: gameplayMode
+
 data class ProjectSummary(
     val projectId: String,
     val patternId: String,

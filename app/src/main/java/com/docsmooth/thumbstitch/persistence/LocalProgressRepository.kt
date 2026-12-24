@@ -2,6 +2,7 @@ package com.docsmooth.thumbstitch.persistence
 
 import androidx.core.util.AtomicFile
 import com.docsmooth.thumbstitch.domain.CheckpointKind
+import com.docsmooth.thumbstitch.domain.GameplayMode
 import com.docsmooth.thumbstitch.domain.Pattern
 import com.google.gson.Strictness
 import com.google.gson.stream.JsonReader
@@ -207,6 +208,7 @@ class LocalProgressRepository internal constructor(
         }
         validateForWrite(file, state.progress.pattern, projectId)
         val (bytes, persisted) = readProject(projectId, state.progress.pattern)
+        requireSameGameplayMode(persisted, state)
         if (state.sequence != persisted.sequence) {
             val pending = readPending(file.baseFile, projectId, state.progress.pattern)
             if (state.sequence == persisted.sequence - 1 && pending?.target == bytes.saveDigest() &&
@@ -265,19 +267,22 @@ class LocalProgressRepository internal constructor(
     ): ProjectSummary = projectTransaction {
         requireWorkingIdentity(projectId, state)
         val file = projectFile(projectId, state.progress.pattern)
-        val knownSequence = listOfNotNull(confirmation.originals[""], confirmation.originals[".bak"])
+        val lastReadable = listOfNotNull(confirmation.originals[""], confirmation.originals[".bak"])
             .mapNotNull { bytes ->
                 try {
                     ProgressCodec.read(state.progress.pattern, bytes.toString(Charsets.UTF_8).reader()).also {
                         requireWorkingIdentity(projectId, it)
-                    }.sequence
+                    }
                 } catch (_: InvalidProgressException) {
                     // Unreadable artifacts have no trustworthy sequence and are preserved below.
                     null
                 }
-            }.maxOrNull()
-        if (knownSequence != null && knownSequence > state.sequence) {
-            invalid("This project changed in another editor. Your edits have not replaced the newer save.")
+            }.maxByOrNull { it.sequence }
+        if (lastReadable != null) {
+            if (lastReadable.sequence > state.sequence) {
+                invalid("This project changed in another editor. Your edits have not replaced the newer save.")
+            }
+            requireSameGameplayMode(lastReadable, state)
         }
         preserveConfirmedOriginals(file, confirmation, includeJournal = true)
         durableFiles.sync()
@@ -293,6 +298,12 @@ class LocalProgressRepository internal constructor(
     private fun requireWorkingIdentity(projectId: String, state: SavedProgress) {
         if (state.metadata.projectId != projectId) invalid("Project identity mismatch: $projectId")
         if (state.metadata.checkpointId != null) invalid("Working project state cannot be a checkpoint")
+    }
+
+    private fun requireSameGameplayMode(persisted: SavedProgress, updated: SavedProgress) {
+        if (persisted.recordedGameplayMode != updated.recordedGameplayMode) {
+            invalid("A working project's gameplay mode cannot change")
+        }
     }
 
     private val SavedProgress.sequence: Long get() = saveSequence ?: 0
@@ -398,11 +409,26 @@ class LocalProgressRepository internal constructor(
         if (current.metadata.projectId != projectId || current.metadata.checkpointId != null ||
             current.progress.patternId != pattern.id || current.progress.patternRevision != pattern.revision
         ) invalid("Current state does not match the project being restored")
+        requireSameGameplayMode(persisted, current)
+        val workingMode = persisted.recordedGameplayMode
+        val restored = if (state.recordedGameplayMode == workingMode) {
+            state
+        } else {
+            if (workingMode == null) invalid("Cannot restore a known mode into a project whose mode is unknown")
+            state.copy(
+                gameplayMode = workingMode,
+                settings = state.settings?.let { settings ->
+                    val mode = GameplayMode.entries.firstOrNull { it.name == workingMode }
+                        ?: invalid("Unknown gameplay mode: $workingMode")
+                    settings.copy(gameplayMode = mode)
+                },
+            )
+        }
         val recoveryName = "Recovery before restoring $checkpointId"
         val pending = readPending(workingFile.baseFile, projectId, pattern)
         val receipt = pending?.restore
         if (receipt?.checkpointId == checkpointId && pending.target == bytes.saveDigest() &&
-            sameProjectContent(state, persisted) &&
+            sameProjectContent(restored, persisted) &&
             ((current.sequence == persisted.sequence && sameProjectContent(current, persisted)) ||
                 (current.sequence == persisted.sequence - 1 && receipt.recoveryId == recoveryId(checkpointId, current, "editor")))
         ) {
@@ -430,7 +456,7 @@ class LocalProgressRepository internal constructor(
             )
         }
         val restoredWorking = commitProject(
-            workingFile.baseFile, bytes, state.copy(metadata = persisted.metadata, checkpointKind = null),
+            workingFile.baseFile, bytes, restored.copy(metadata = persisted.metadata, checkpointKind = null),
             persisted.sequence, RestoreReceipt(checkpointId, recovery.checkpointId),
         )
         restoredWorking to recovery

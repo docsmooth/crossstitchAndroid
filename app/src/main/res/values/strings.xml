@@ -25,6 +25,7 @@
     <string name="quick_settings_title">Quick Settings</string>
     <string name="gameplay_mode_title">Gameplay Mode</string>
     <string name="gameplay_mode_option">Gameplay</string>
+    <string name="gameplay_mode_choice_hint">This mode is locked once the project starts.</string>
     <string name="quick_settings_audio_title">Feedback</string>
     <string name="haptics_setting">Haptics</string>
     <string name="haptics_settings_title">Haptics settings</string>
@@ -35,7 +36,7 @@
     <string name="guide_opacity_setting">Guide opacity</string>
     <string name="grid_visibility_setting">Show grid</string>
     <string name="all_settings">All settings</string>
-    <string name="acceptance_policy_title">Gameplay Policy</string>
+    <string name="acceptance_policy_title">Stitch Acceptance</string>
     <string name="strict_assist_policy">Strict assist</string>
     <string name="freeform_policy">Freeform</string>
     <string name="corner_tolerance_setting">Corner tolerance</string>
