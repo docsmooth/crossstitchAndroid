@@ -390,6 +390,11 @@ projects. The chooser also offers a confirmed,
 permanent deletion of a project and all its checkpoints. Import and export are
 deferred.
 
+Regression tests cover opening an existing project directly from the chooser,
+restoring a named checkpoint without losing its source, and recovering the
+pre-restore stitches. Focused hub tests cover the empty checkpoint list and
+verify that failed saves and restores show an error and can be retried.
+
 For MVP, visual thread can be a high-quality stylized line. More realistic floss can follow later using custom brushes/textures once interaction has been validated.
 
 ## 10. Viewport behavior
